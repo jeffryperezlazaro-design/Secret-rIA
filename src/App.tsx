@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
-import { AlertCircle, SlidersHorizontal } from 'lucide-react';
+import { AlertCircle, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import {
   AppView,
   CalendarEvent,
@@ -32,11 +32,14 @@ import {
   syncDailyDigestEvents,
 } from './services/calendarApi';
 import {
+  clearCalendarSnapshot,
   createReminder,
   inferReminderScope,
+  loadCalendarSnapshot,
   loadReminders,
   loadSavedCalendarSelection,
   saveCalendarSelection,
+  saveCalendarSnapshot,
   saveReminders,
 } from './services/remindersStorage';
 import {
@@ -63,7 +66,7 @@ import { CalendarSidebar } from './components/CalendarSidebar';
 import { PlannerHomeView } from './components/PlannerHomeView';
 import { WeekView } from './components/WeekView';
 import { EventDetailModal } from './components/EventDetailModal';
-import { NoticesPanel } from './components/NoticesPanel';
+import { SettingsModal } from './components/SettingsModal';
 import { TodoView } from './components/TodoView';
 import { ToastBanner } from './components/ToastBanner';
 import {
@@ -94,6 +97,9 @@ export default function App() {
   const [weekStart, setWeekStart] = useState<Date>(() => getStartOfWeek(new Date()));
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [isCalendarDrawerOpen, setIsCalendarDrawerOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const userUidRef = useRef<string | null>(null);
+  userUidRef.current = user?.uid ?? null;
 
   // Dades de Google Calendar
   const [calendars, setCalendars] = useState<CalendarItem[]>([]);
@@ -133,12 +139,12 @@ export default function App() {
   const handleAuthExpired = useCallback((message?: string) => {
     clearAccessToken();
     setAccessToken(null);
-    setNeedsAuth(true);
-    setAuthNotice(
-      message ||
-        'La sessió de Google Calendar ha caducat. Torna a iniciar sessió per actualitzar les classes.'
+    // Si l'usuari continua autenticat a Firebase, mantenim l'app oberta sense enviar-lo a la pantalla de login.
+    setNeedsAuth((prev) => (user ? prev : true));
+    setLastStatusText(
+      message || 'Mostrant la darrera còpia desada. Prem per actualitzar Google Calendar.'
     );
-  }, []);
+  }, [user]);
 
   const loadCalendars = useCallback(
     async (token: string) => {
@@ -252,6 +258,10 @@ export default function App() {
           );
         setEvents(fetchedEvents);
         setLastStatusText('Google Calendar actualitzat.');
+        // Desem la còpia local només quan la lectura real ha acabat (mai un array buit temporal)
+        if (userUidRef.current) {
+          saveCalendarSnapshot(userUidRef.current, allCalendars, fetchedEvents);
+        }
         if (failedCalendarNames.length > 0) {
           setPartialWarning(
             `No s'han pogut llegir els esdeveniments de: ${failedCalendarNames.join(', ')}.`
@@ -283,9 +293,34 @@ export default function App() {
         setIsCheckingAuth(false);
       },
       (rememberedUser) => {
-        setUser(rememberedUser);
         setAccessToken(null);
-        setNeedsAuth(true);
+        if (rememberedUser) {
+          setUser(rememberedUser);
+          // Obrim directament l'app de l'usuari amb la seva darrera còpia local del calendari
+          // sense obligar-lo a prémer "Continua al meu horari" cada cop.
+          const snapshot = loadCalendarSnapshot(rememberedUser.uid);
+          if (snapshot) {
+            setCalendars(snapshot.calendars);
+            setEvents(snapshot.events);
+            const saved = loadSavedCalendarSelection();
+            if (saved && saved.length > 0) {
+              const validIds = saved.filter((id) =>
+                snapshot.calendars.some((c) => c.id === id)
+              );
+              setSelectedCalendarIds(
+                validIds.length > 0
+                  ? validIds
+                  : getDefaultSelectedCalendarIds(snapshot.calendars)
+              );
+            } else {
+              setSelectedCalendarIds(getDefaultSelectedCalendarIds(snapshot.calendars));
+            }
+          }
+          setNeedsAuth(false);
+        } else {
+          setUser(null);
+          setNeedsAuth(true);
+        }
         setIsCheckingAuth(false);
       }
     );
@@ -335,6 +370,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    clearCalendarSnapshot(user?.uid);
     await logout();
     setUser(null);
     setAccessToken(null);
@@ -373,8 +409,37 @@ export default function App() {
     saveCalendarSelection(next);
   };
 
+  const ensureAccessToken = async (): Promise<string | null> => {
+    if (accessToken) return accessToken;
+    setIsLoggingIn(true);
+    setAuthNotice(null);
+    setCalendarError(null);
+    setCalendarErrorLink(null);
+    try {
+      const result = await googleSignIn(
+        user ? { loginHint: user.email } : { forceAccountSelect: true }
+      );
+      if (result) {
+        setUser(result.user);
+        setAccessToken(result.accessToken);
+        setNeedsAuth(false);
+        return result.accessToken;
+      }
+      return null;
+    } catch (err: unknown) {
+      console.error('Google Sign-In failed:', err);
+      setCalendarError(getAuthErrorMessage(err));
+      return null;
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
   const handleRefresh = () => {
-    if (!accessToken) return;
+    if (!accessToken) {
+      void ensureAccessToken();
+      return;
+    }
     setLastStatusText('Actualitzant Google Calendar…');
     loadCalendars(accessToken);
   };
@@ -403,13 +468,13 @@ export default function App() {
   };
 
   const handleSaveEventToGoogle = async (draft: ParsedEventDraft) => {
-    if (!accessToken) {
-      handleAuthExpired();
-      throw new Error('La sessió ha caducat. Torna a connectar Google Calendar.');
+    const activeToken = await ensureAccessToken();
+    if (!activeToken) {
+      throw new Error('Cal connectar Google Calendar per desar l’esdeveniment.');
     }
 
     try {
-      await createCalendarEvent(accessToken, draft.targetCalendarId, draft, timeZone);
+      await createCalendarEvent(activeToken, draft.targetCalendarId, draft, timeZone);
 
       // Assegurem que el calendari de destinació estigui visible
       let nextSelectedIds = selectedCalendarIds;
@@ -425,7 +490,7 @@ export default function App() {
       setVisibleMonth(getStartOfMonth(createdDate));
 
       await loadEvents(
-        accessToken,
+        activeToken,
         calendars,
         nextSelectedIds,
         getStartOfMonth(createdDate),
@@ -463,13 +528,13 @@ export default function App() {
     onlyWithEvents: boolean,
     fingerprint: string
   ) => {
-    if (!accessToken) {
-      handleAuthExpired();
-      throw new Error('La sessió ha caducat.');
+    const activeToken = await ensureAccessToken();
+    if (!activeToken) {
+      throw new Error('Cal connectar Google Calendar per sincronitzar els avisos.');
     }
     try {
       const result = await syncDailyDigestEvents(
-        accessToken,
+        activeToken,
         calendarId,
         events,
         reminders,
@@ -564,6 +629,7 @@ export default function App() {
       <Header
         activeView={activeView}
         onSelectView={setActiveView}
+        onOpenSettings={() => setIsSettingsOpen(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
         onLogout={handleLogout}
@@ -633,20 +699,57 @@ export default function App() {
           </div>
         )}
 
-        {/* Botó compacte per triar quins calendaris es mostren */}
-        {showCalendarFilter && calendars.length > 0 && (
-          <div className="flex items-center justify-between gap-2">
+        {/* Avís clar quan encara no hi ha cap còpia local de les classes */}
+        {showCalendarFilter && !accessToken && calendars.length === 0 && !isLoadingData && (
+          <div className="rounded-xl border border-upf-200 dark:border-upf-900/60 bg-white dark:bg-[#171A1F] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <p className="font-display text-sm font-bold text-[#1F242B] dark:text-slate-100">
+                Encara no s&apos;han carregat les teves classes aquí
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Connecta Google Calendar un cop per desar l&apos;horari en aquest dispositiu; després s&apos;obrirà directament cada vegada.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setIsCalendarDrawerOpen(true)}
-              className="min-h-[36px] px-3 inline-flex items-center gap-2 rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              onClick={() => void ensureAccessToken()}
+              disabled={isLoggingIn}
+              className="min-h-[40px] px-4 rounded-lg bg-upf-600 hover:bg-upf-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Calendaris</span>
-              <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                {selectedCalendarIds.length}/{calendars.length}
-              </span>
+              <RefreshCw className={`w-4 h-4 ${isLoggingIn ? 'animate-spin' : ''}`} />
+              <span>{isLoggingIn ? 'Carregant…' : 'Carrega les meves classes'}</span>
             </button>
+          </div>
+        )}
+
+        {/* Botó compacte per triar quins calendaris es mostren + actualització sota demanda si el token no és actiu */}
+        {showCalendarFilter && calendars.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCalendarDrawerOpen(true)}
+                className="min-h-[36px] px-3 inline-flex items-center gap-2 rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Calendaris</span>
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                  {selectedCalendarIds.length}/{calendars.length}
+                </span>
+              </button>
+
+              {!accessToken && (
+                <button
+                  type="button"
+                  onClick={() => void ensureAccessToken()}
+                  disabled={isLoggingIn}
+                  className="min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-upf-600 hover:bg-upf-700 text-white text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoggingIn ? 'animate-spin' : ''}`} />
+                  <span>{isLoggingIn ? 'Sincronitzant…' : 'Actualitza Google Calendar'}</span>
+                </button>
+              )}
+            </div>
             <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
               {timeZone}
             </span>
@@ -696,22 +799,6 @@ export default function App() {
             />
           ))}
 
-        {activeView === 'notices' && (
-          <NoticesPanel
-            events={events}
-            reminders={reminders}
-            now={now}
-            timeZone={timeZone}
-            settings={digestSettings}
-            onUpdateSettings={updateDigestSettings}
-            permission={notificationPermission}
-            onRequestPermission={requestNotificationPermission}
-            onTestSummary={() => fireSummaryNotification(true)}
-            writableCalendars={writableCalendars}
-            onSyncDailyCalendarDigest={handleSyncDailyCalendarDigest}
-          />
-        )}
-
         {activeView === 'todo' && (
           <TodoView
             reminders={reminders}
@@ -729,6 +816,22 @@ export default function App() {
         event={selectedEvent}
         timeZone={timeZone}
         onClose={() => setSelectedEvent(null)}
+      />
+
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        events={events}
+        reminders={reminders}
+        now={now}
+        timeZone={timeZone}
+        settings={digestSettings}
+        onUpdateSettings={updateDigestSettings}
+        permission={notificationPermission}
+        onRequestPermission={requestNotificationPermission}
+        onTestSummary={() => fireSummaryNotification(true)}
+        writableCalendars={writableCalendars}
+        onSyncDailyCalendarDigest={handleSyncDailyCalendarDigest}
       />
 
       <ToastBanner toasts={toasts} onDismiss={dismissToast} timeZone={timeZone} />

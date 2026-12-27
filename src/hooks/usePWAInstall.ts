@@ -5,31 +5,66 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+const DISPLAY_MODE_QUERIES = [
+  '(display-mode: standalone)',
+  '(display-mode: fullscreen)',
+  '(display-mode: minimal-ui)',
+  '(display-mode: window-controls-overlay)',
+];
+
+function detectIsInstalled(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  const matchesDisplayMode = DISPLAY_MODE_QUERIES.some((query) => {
+    try {
+      return window.matchMedia(query).matches;
+    } catch {
+      return false;
+    }
+  });
+
+  const isIOSStandalone =
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+
+  const isAndroidTWA =
+    typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+
+  return matchesDisplayMode || isIOSStandalone || isAndroidTWA;
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => detectIsInstalled());
+  const [isIOS, setIsIOS] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+  });
 
   useEffect(() => {
     const checkInstalled = () => {
-      const isStandalone =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        window.matchMedia('(display-mode: fullscreen)').matches ||
-        window.matchMedia('(display-mode: minimal-ui)').matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-      setIsInstalled(isStandalone);
+      const installed = detectIsInstalled();
+      setIsInstalled(installed);
+      if (installed) {
+        setDeferredPrompt(null);
+      }
     };
 
     checkInstalled();
+    setIsIOS(/iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase()));
 
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(userAgent));
+    const mediaQueries = DISPLAY_MODE_QUERIES.map((query) => {
+      try {
+        return window.matchMedia(query);
+      } catch {
+        return null;
+      }
+    }).filter((mq): mq is MediaQueryList => mq !== null);
 
-    const standaloneQuery = window.matchMedia('(display-mode: standalone)');
-    const handleDisplayChange = () => checkInstalled();
+    mediaQueries.forEach((mq) => mq.addEventListener?.('change', checkInstalled));
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
+      if (detectIsInstalled()) return;
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
@@ -38,14 +73,15 @@ export function usePWAInstall() {
       setDeferredPrompt(null);
     };
 
-    standaloneQuery.addEventListener?.('change', handleDisplayChange);
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('pageshow', checkInstalled);
 
     return () => {
-      standaloneQuery.removeEventListener?.('change', handleDisplayChange);
+      mediaQueries.forEach((mq) => mq.removeEventListener?.('change', checkInstalled));
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('pageshow', checkInstalled);
     };
   }, []);
 

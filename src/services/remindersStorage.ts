@@ -1,4 +1,6 @@
 import {
+  CalendarEvent,
+  CalendarItem,
   DailyDigestSettings,
   ReminderCategory,
   ReminderItem,
@@ -8,6 +10,79 @@ import {
 const STORAGE_KEY = 'secretaria_reminders_v1';
 const SELECTED_CALENDARS_KEY = 'secretaria_selected_calendars_v1';
 const DIGEST_SETTINGS_KEY = 'secretaria_daily_digest_v1';
+const CALENDAR_SNAPSHOT_PREFIX = 'secretaria_calendar_snapshot_v1_';
+
+export interface CalendarSnapshot {
+  calendars: CalendarItem[];
+  events: CalendarEvent[];
+  savedAt: string;
+}
+
+interface SerializedCalendarEvent extends Omit<CalendarEvent, 'start' | 'end'> {
+  start: string;
+  end: string;
+}
+
+export function loadCalendarSnapshot(uid: string): CalendarSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(`${CALENDAR_SNAPSHOT_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      calendars?: CalendarItem[];
+      events?: SerializedCalendarEvent[];
+      savedAt?: string;
+    };
+    if (!parsed || !Array.isArray(parsed.calendars) || !Array.isArray(parsed.events)) {
+      return null;
+    }
+    const events: CalendarEvent[] = parsed.events
+      .filter((ev) => ev && typeof ev.id === 'string' && ev.start && ev.end)
+      .map((ev) => ({
+        ...ev,
+        start: new Date(ev.start),
+        end: new Date(ev.end),
+      }))
+      .filter((ev) => !Number.isNaN(ev.start.getTime()) && !Number.isNaN(ev.end.getTime()));
+
+    return {
+      calendars: parsed.calendars,
+      events,
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCalendarSnapshot(
+  uid: string,
+  calendars: CalendarItem[],
+  events: CalendarEvent[]
+): void {
+  try {
+    const payload = {
+      calendars,
+      events: events.map((ev) => ({
+        ...ev,
+        start: ev.start.toISOString(),
+        end: ev.end.toISOString(),
+      })),
+      savedAt: new Date().toISOString(),
+    };
+    window.localStorage.setItem(`${CALENDAR_SNAPSHOT_PREFIX}${uid}`, JSON.stringify(payload));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearCalendarSnapshot(uid?: string | null): void {
+  if (!uid) return;
+  try {
+    window.localStorage.removeItem(`${CALENDAR_SNAPSHOT_PREFIX}${uid}`);
+  } catch {
+    // ignore
+  }
+}
 
 export function inferReminderScope(item: Pick<ReminderItem, 'scope' | 'category'>): TodoScope {
   if (item.scope === 'uni' || item.scope === 'personal') {

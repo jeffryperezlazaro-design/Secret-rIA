@@ -1,4 +1,4 @@
-export type AppView = 'planner' | 'week' | 'notices' | 'todo';
+export type AppView = 'planner' | 'week' | 'todo';
 
 export type TodoScope = 'uni' | 'personal';
 

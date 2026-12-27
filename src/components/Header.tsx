@@ -1,10 +1,11 @@
-import { LogOut, Moon, Sun } from 'lucide-react';
+import { LogOut, Moon, Settings, Sun } from 'lucide-react';
 import { AppView, ThemeMode } from '../types/calendar';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   activeView: AppView;
   onSelectView: (view: AppView) => void;
+  onOpenSettings: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   onLogout: () => void;
@@ -13,13 +14,13 @@ interface HeaderProps {
 const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
   { id: 'planner', label: 'Planificador' },
   { id: 'week', label: 'Setmana' },
-  { id: 'notices', label: 'Avisos' },
   { id: 'todo', label: 'Coses a fer' },
 ];
 
 export function Header({
   activeView,
   onSelectView,
+  onOpenSettings,
   theme,
   onToggleTheme,
   onLogout,
@@ -70,6 +71,15 @@ export function Header({
 
         <div className="flex items-center gap-1 shrink-0">
           <PWAInstallButton variant="header" />
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Ajustos"
+            title="Ajustos i avisos"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Settings className="w-[18px] h-[18px]" />
+          </button>
           <button
             type="button"
             onClick={onToggleTheme}
