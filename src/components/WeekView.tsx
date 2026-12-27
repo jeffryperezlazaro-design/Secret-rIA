@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
+import { useMemo } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CalendarEvent } from '../types/calendar';
 import {
   eventOccursOnDay,
@@ -8,7 +8,6 @@ import {
   formatTime,
   formatWeekRange,
   getPastelStyleForTitle,
-  getStartOfWeek,
   getWeekDays,
   isSameDay,
   layoutDayEvents,
@@ -34,18 +33,6 @@ export function WeekView({
   onSelectEvent,
 }: WeekViewProps) {
   const weekDays = useMemo(() => getWeekDays(weekStart), [weekStart]);
-
-  // Al mòbil seleccionem per defecte avui si cau dins d'aquesta setmana, sinó dilluns
-  const [selectedMobileDayIndex, setSelectedMobileDayIndex] = useState<number>(() => {
-    const idx = weekDays.findIndex((d) => isSameDay(d, now));
-    return idx >= 0 ? idx : 0;
-  });
-
-  useEffect(() => {
-    const idx = weekDays.findIndex((d) => isSameDay(d, now));
-    setSelectedMobileDayIndex(idx >= 0 ? idx : 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekStart]);
 
   // Ajusta automàticament la franja horària per no deixar buits enormes ni tallar classes
   const { startHour, endHour } = useMemo(() => {
@@ -73,18 +60,6 @@ export function WeekView({
   const hasAllDayThisWeek = useMemo(
     () => events.some((ev) => ev.isAllDay && weekDays.some((d) => eventOccursOnDay(ev, d))),
     [events, weekDays]
-  );
-
-  const activeMobileDay = weekDays[selectedMobileDayIndex] ?? weekDays[0];
-  const mobileDayEvents = useMemo(
-    () =>
-      events
-        .filter((ev) => eventOccursOnDay(ev, activeMobileDay))
-        .sort((a, b) => {
-          if (a.isAllDay !== b.isAllDay) return a.isAllDay ? -1 : 1;
-          return a.start.getTime() - b.start.getTime();
-        }),
-    [events, activeMobileDay]
   );
 
   // Posició vertical de la línia "ara"
@@ -116,13 +91,7 @@ export function WeekView({
           </button>
           <button
             type="button"
-            onClick={() => {
-              onChangeWeek('today');
-              const todayIdx = getWeekDays(getStartOfWeek(now)).findIndex((d) =>
-                isSameDay(d, now)
-              );
-              if (todayIdx >= 0) setSelectedMobileDayIndex(todayIdx);
-            }}
+            onClick={() => onChangeWeek('today')}
             className="min-h-[40px] px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Avui
@@ -138,98 +107,13 @@ export function WeekView({
         </div>
       </div>
 
-      {/* Vista mòbil compacta: selector de dia DL-DG + agenda */}
-      <div className="md:hidden space-y-4">
-        <div className="grid grid-cols-7 gap-1 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-1">
-          {weekDays.map((day, idx) => {
-            const isSelected = idx === selectedMobileDayIndex;
-            const isToday = isSameDay(day, now);
-            const hasEvents = events.some((ev) => eventOccursOnDay(ev, day));
-
-            return (
-              <button
-                key={day.toISOString()}
-                type="button"
-                onClick={() => setSelectedMobileDayIndex(idx)}
-                className={`min-h-[54px] flex flex-col items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-indigo-600 text-white'
-                    : isToday
-                    ? 'text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className="text-[10px] font-medium leading-none">
-                  {formatShortWeekday(day, timeZone)}
-                </span>
-                <span className="text-sm font-bold mt-1 tabular-nums leading-none">
-                  {day.getDate()}
-                </span>
-                <span
-                  className={`w-1 h-1 rounded-full mt-1 ${
-                    hasEvents
-                      ? isSelected
-                        ? 'bg-amber-200'
-                        : 'bg-indigo-500'
-                      : 'bg-transparent'
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="space-y-2">
-          {mobileDayEvents.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-5 py-8 text-center">
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Cap esdeveniment programat aquest dia.
-              </p>
-            </div>
-          ) : (
-            mobileDayEvents.map((ev) => {
-              const style = getPastelStyleForTitle(ev.title);
-              return (
-                <button
-                  key={ev.id}
-                  type="button"
-                  onClick={() => onSelectEvent(ev)}
-                  className={`w-full min-h-[60px] rounded-xl border px-4 py-3 flex items-start gap-3 text-left hover:brightness-97 dark:hover:brightness-110 transition-[filter] cursor-pointer ${style.cardClass}`}
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"
-                    style={{ backgroundColor: style.dotColor }}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="text-sm font-semibold truncate">
-                      {ev.title}
-                    </div>
-                    <div className="text-xs opacity-80 tabular-nums">
-                      {formatEventTimeRange(ev, timeZone)} · {ev.calendarName}
-                    </div>
-                    {ev.location && (
-                      <div className="text-xs opacity-75 flex items-center gap-1 truncate">
-                        <MapPin className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{ev.location}</span>
-                      </div>
-                    )}
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {/* Graella escriptori / tauleta de dilluns a diumenge */}
-      <div className="hidden md:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
+      {/* Graella setmanal unificada (mòbil, tauleta i escriptori) de dilluns a diumenge */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
         <div className="overflow-x-auto subtle-scroll">
-          <div className="min-w-[760px]">
+          <div className="min-w-[660px] md:min-w-[760px]">
             {/* Capçalera dies */}
-            <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-slate-800">
-              <div className="py-3 px-2 text-[11px] font-mono text-slate-400 flex items-end justify-end">
+            <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] md:grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-slate-800">
+              <div className="sticky left-0 z-20 bg-white dark:bg-[#111827] border-r border-slate-100 dark:border-slate-800/80 py-2.5 md:py-3 px-1.5 text-[10px] font-mono text-slate-400 flex items-end justify-end">
                 {/* espai eix hores */}
               </div>
               {weekDays.map((day) => {
@@ -237,7 +121,7 @@ export function WeekView({
                 return (
                   <div
                     key={day.toISOString()}
-                    className={`py-3 px-2 text-center border-l border-slate-100 dark:border-slate-800/80 ${
+                    className={`py-2.5 md:py-3 px-1.5 md:px-2 text-center border-l border-slate-100 dark:border-slate-800/80 ${
                       isToday ? 'bg-indigo-50/70 dark:bg-indigo-950/25' : ''
                     }`}
                   >
@@ -251,7 +135,7 @@ export function WeekView({
                       {formatShortWeekday(day, timeZone)}
                     </div>
                     <div
-                      className={`text-base font-display font-bold tabular-nums mt-0.5 ${
+                      className={`text-sm md:text-base font-display font-bold tabular-nums mt-0.5 ${
                         isToday
                           ? 'text-indigo-700 dark:text-indigo-300'
                           : 'text-slate-900 dark:text-slate-100'
@@ -266,8 +150,8 @@ export function WeekView({
 
             {/* Franja tot el dia */}
             {hasAllDayThisWeek && (
-              <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
-                <div className="py-2 px-1.5 text-[10px] text-slate-500 dark:text-slate-400 text-right leading-tight">
+              <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] md:grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
+                <div className="sticky left-0 z-20 bg-slate-50 dark:bg-[#0f1623] border-r border-slate-100 dark:border-slate-800/80 py-2 px-1 text-[9px] md:text-[10px] text-slate-500 dark:text-slate-400 text-right leading-tight">
                   Tot el dia
                 </div>
                 {weekDays.map((day) => {
@@ -286,7 +170,7 @@ export function WeekView({
                             key={ev.id}
                             type="button"
                             onClick={() => onSelectEvent(ev)}
-                            className={`w-full text-left px-1.5 py-1 rounded border text-[11px] font-medium truncate hover:brightness-95 transition-[filter] cursor-pointer ${style.cardClass}`}
+                            className={`w-full text-left px-1.5 py-1 rounded border text-[10.5px] md:text-[11px] font-medium truncate hover:brightness-95 transition-[filter] cursor-pointer ${style.cardClass}`}
                             title={ev.title}
                           >
                             {ev.title}
@@ -300,13 +184,16 @@ export function WeekView({
             )}
 
             {/* Cos horari */}
-            <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] relative">
-              {/* Eix de les hores */}
-              <div className="relative select-none" style={{ height: `${totalHeight}px` }}>
+            <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] md:grid-cols-[56px_repeat(7,minmax(0,1fr))] relative">
+              {/* Eix de les hores fix en fer scroll lateral al mòbil */}
+              <div
+                className="sticky left-0 z-30 bg-white dark:bg-[#111827] border-r border-slate-100 dark:border-slate-800/80 select-none"
+                style={{ height: `${totalHeight}px` }}
+              >
                 {hours.map((hour, idx) => (
                   <div
                     key={hour}
-                    className="absolute right-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums -translate-y-2"
+                    className="absolute right-1.5 md:right-2 text-[10px] md:text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums -translate-y-2"
                     style={{ top: `${idx * HOUR_HEIGHT}px` }}
                   >
                     {idx > 0 ? `${String(hour).padStart(2, '0')}:00` : ''}

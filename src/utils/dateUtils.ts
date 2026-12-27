@@ -347,12 +347,14 @@ export function getPastelStyleForTitle(key: string): PastelStyle {
 /**
  * Genera el resum diari compacte en poques línies per a la notificació de les 8:00 del matí.
  */
+export const DAILY_DIGEST_DAYS_AHEAD = 14;
+
 export function buildCompactDailySummary(
   events: CalendarEvent[],
   reminders: ReminderItem[],
   day: Date,
   timeZone: string
-): { title: string; lines: string[]; fullText: string } {
+): { hasEvents: boolean; title: string; lines: string[]; fullText: string } {
   const dayIso = formatLocalIsoDate(day);
   const dayEvents = events
     .filter((ev) => eventOccursOnDay(ev, day))
@@ -362,38 +364,66 @@ export function buildCompactDailySummary(
     });
 
   const dueToday = reminders.filter((r) => !r.completed && r.dueDate === dayIso);
+  const hasEvents = dayEvents.length > 0;
 
-  const title =
-    dayEvents.length === 0
-      ? `Avui (${formatShortDateNumeric(day)}) · Dia lliure`
-      : `Avui tens ${dayEvents.length} ${dayEvents.length === 1 ? 'classe/esdeveniment' : 'classes/esdeveniments'}`;
+  const title = !hasEvents
+    ? `Avui (${formatShortDateNumeric(day)}) · Dia lliure`
+    : `${dayEvents.length} ${dayEvents.length === 1 ? 'classe/esdeveniment' : 'classes/esdeveniments'}`;
 
   const lines: string[] = [];
 
-  if (dayEvents.length === 0) {
-    lines.push('Cap classe programada avui.');
+  if (!hasEvents) {
+    lines.push('Cap classe ni esdeveniment programat.');
   } else {
-    const visible = dayEvents.slice(0, 4);
+    const visible = dayEvents.slice(0, 8);
     for (const ev of visible) {
-      const timeLabel = ev.isAllDay ? 'Tot el dia' : formatTime(ev.start, timeZone);
-      const shortTitle = ev.title.length > 36 ? `${ev.title.slice(0, 35)}…` : ev.title;
-      const room = ev.location ? ` (${ev.location.split(',')[0].slice(0, 14)})` : '';
+      const timeLabel = ev.isAllDay
+        ? 'Tot el dia'
+        : `${formatTime(ev.start, timeZone)}–${formatTime(ev.end, timeZone)}`;
+      const shortTitle = ev.title.length > 48 ? `${ev.title.slice(0, 47)}…` : ev.title;
+      const room = ev.location ? ` (${ev.location.split(',')[0].slice(0, 20)})` : '';
       lines.push(`${timeLabel} · ${shortTitle}${room}`);
     }
-    if (dayEvents.length > 4) {
-      lines.push(`+ ${dayEvents.length - 4} més al planificador.`);
+    if (dayEvents.length > 8) {
+      lines.push(`+ ${dayEvents.length - 8} més al planificador.`);
     }
   }
 
   if (dueToday.length > 0) {
-    lines.push(`Deures avui: ${dueToday.length}`);
+    lines.push(`Deures pendents avui: ${dueToday.length}`);
   }
 
   return {
+    hasEvents,
     title,
     lines,
     fullText: `${title}\n${lines.join('\n')}`,
   };
+}
+
+/**
+ * Empremta estable dels resums dels propers dies per saber si l'horari ha canviat
+ * des de l'última sincronització dels avisos de les 08:00 a Google Calendar.
+ */
+export function buildDigestFingerprint(
+  events: CalendarEvent[],
+  reminders: ReminderItem[],
+  startDay: Date,
+  timeZone: string,
+  timeHHMM: string,
+  onlyWithEvents: boolean,
+  daysAhead = DAILY_DIGEST_DAYS_AHEAD
+): string {
+  const parts: string[] = [`t=${timeHHMM}`, `only=${onlyWithEvents ? 1 : 0}`];
+  const base = startOfDay(startDay);
+  for (let i = 0; i < daysAhead; i += 1) {
+    const day = addDays(base, i);
+    const dayIso = formatLocalIsoDate(day);
+    const summary = buildCompactDailySummary(events, reminders, day, timeZone);
+    if (onlyWithEvents && !summary.hasEvents) continue;
+    parts.push(`${dayIso}:${summary.title}|${summary.lines.join(';')}`);
+  }
+  return parts.join('\n');
 }
 
 export interface PositionedEvent {

@@ -1,8 +1,20 @@
-import { DailyDigestSettings, ReminderCategory, ReminderItem } from '../types/calendar';
+import {
+  DailyDigestSettings,
+  ReminderCategory,
+  ReminderItem,
+  TodoScope,
+} from '../types/calendar';
 
 const STORAGE_KEY = 'secretaria_reminders_v1';
 const SELECTED_CALENDARS_KEY = 'secretaria_selected_calendars_v1';
 const DIGEST_SETTINGS_KEY = 'secretaria_daily_digest_v1';
+
+export function inferReminderScope(item: Pick<ReminderItem, 'scope' | 'category'>): TodoScope {
+  if (item.scope === 'uni' || item.scope === 'personal') {
+    return item.scope;
+  }
+  return item.category === 'deure' || item.category === 'estudi' ? 'uni' : 'personal';
+}
 
 export function loadReminders(): ReminderItem[] {
   try {
@@ -33,7 +45,8 @@ export function saveReminders(items: ReminderItem[]): void {
 export function createReminder(
   text: string,
   category: ReminderCategory,
-  dueDate?: string
+  dueDate?: string,
+  scope?: TodoScope
 ): ReminderItem {
   const id =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -44,6 +57,7 @@ export function createReminder(
     id,
     text: text.trim(),
     category,
+    scope: scope ?? inferReminderScope({ category }),
     dueDate: dueDate || undefined,
     completed: false,
     createdAt: new Date().toISOString(),
@@ -81,7 +95,17 @@ export function loadDailyDigestSettings(): DailyDigestSettings {
         return {
           enabled: parsed.enabled,
           time: parsed.time,
+          onlyWithEvents:
+            typeof parsed.onlyWithEvents === 'boolean' ? parsed.onlyWithEvents : true,
           lastSentDate: typeof parsed.lastSentDate === 'string' ? parsed.lastSentDate : '',
+          syncedCalendarId:
+            typeof parsed.syncedCalendarId === 'string' ? parsed.syncedCalendarId : undefined,
+          lastSyncedAt:
+            typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : undefined,
+          lastSyncedFingerprint:
+            typeof parsed.lastSyncedFingerprint === 'string'
+              ? parsed.lastSyncedFingerprint
+              : undefined,
         };
       }
     }
@@ -91,6 +115,7 @@ export function loadDailyDigestSettings(): DailyDigestSettings {
   return {
     enabled: true,
     time: '08:00',
+    onlyWithEvents: true,
     lastSentDate: '',
   };
 }

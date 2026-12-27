@@ -1,4 +1,6 @@
-export type AppView = 'planner' | 'week' | 'notices';
+export type AppView = 'planner' | 'week' | 'notices' | 'todo';
+
+export type TodoScope = 'uni' | 'personal';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -41,6 +43,7 @@ export interface ReminderItem {
   id: string;
   text: string;
   category: ReminderCategory;
+  scope?: TodoScope;
   dueDate?: string;
   completed: boolean;
   createdAt: string;
@@ -101,7 +104,11 @@ export interface ChatTurn {
 export interface DailyDigestSettings {
   enabled: boolean;
   time: string; // HH:MM, default '08:00'
+  onlyWithEvents: boolean;
   lastSentDate: string; // YYYY-MM-DD
+  syncedCalendarId?: string;
+  lastSyncedAt?: string;
+  lastSyncedFingerprint?: string;
 }
 
 export interface InAppToast {

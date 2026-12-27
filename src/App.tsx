@@ -13,6 +13,7 @@ import {
   ParsedEventDraft,
   ParsedTaskDraft,
   ReminderItem,
+  TodoScope,
 } from './types/calendar';
 import {
   clearAccessToken,
@@ -26,12 +27,13 @@ import firebaseConfig from '../firebase-applet-config.json';
 import {
   CalendarApiError,
   createCalendarEvent,
-  createDailyDigestEvent,
   fetchEventsFromCalendars,
   fetchUserCalendars,
+  syncDailyDigestEvents,
 } from './services/calendarApi';
 import {
   createReminder,
+  inferReminderScope,
   loadReminders,
   loadSavedCalendarSelection,
   saveCalendarSelection,
@@ -40,6 +42,7 @@ import {
 import {
   addDays,
   addMonths,
+  DAILY_DIGEST_DAYS_AHEAD,
   endOfDay,
   getEndOfMonth,
   getStartOfMonth,
@@ -61,6 +64,7 @@ import { PlannerHomeView } from './components/PlannerHomeView';
 import { WeekView } from './components/WeekView';
 import { EventDetailModal } from './components/EventDetailModal';
 import { NoticesPanel } from './components/NoticesPanel';
+import { TodoView } from './components/TodoView';
 import { ToastBanner } from './components/ToastBanner';
 import {
   AuthLoadingScreen,
@@ -218,18 +222,19 @@ export default function App() {
         return;
       }
 
-      // Carreguem el rang complet del mes visible + la setmana activa + avui
+      // Carreguem el rang complet del mes visible + la setmana activa + propers 14 dies des d'avui
       const monthStart = addDays(getStartOfMonth(monthDate), -7);
       const monthEnd = addDays(getEndOfMonth(monthDate), 7);
       const todayWeekStart = getStartOfWeek(new Date());
       const todayWeekEnd = endOfDay(addDays(todayWeekStart, 6));
+      const digestEnd = endOfDay(addDays(startOfDay(new Date()), DAILY_DIGEST_DAYS_AHEAD));
       const weekEnd = endOfDay(addDays(currentWeekStart, 6));
 
       const rangeStart = new Date(
         Math.min(monthStart.getTime(), currentWeekStart.getTime(), todayWeekStart.getTime())
       );
       const rangeEnd = new Date(
-        Math.max(monthEnd.getTime(), weekEnd.getTime(), todayWeekEnd.getTime())
+        Math.max(monthEnd.getTime(), weekEnd.getTime(), todayWeekEnd.getTime(), digestEnd.getTime())
       );
 
       setIsLoadingEvents(true);
@@ -452,27 +457,63 @@ export default function App() {
     }
   };
 
-  const handleCreateDailyCalendarReminder = async (
+  const handleSyncDailyCalendarDigest = async (
     calendarId: string,
-    timeHHMM: string
+    timeHHMM: string,
+    onlyWithEvents: boolean,
+    fingerprint: string
   ) => {
     if (!accessToken) {
       handleAuthExpired();
       throw new Error('La sessió ha caducat.');
     }
     try {
-      await createDailyDigestEvent(accessToken, calendarId, timeZone, timeHHMM);
-      await loadEvents(accessToken, calendars, selectedCalendarIds, visibleMonth, weekStart);
-      pushToast('Avís diari creat', `Google Calendar t’avisarà cada dia a les ${timeHHMM}.`);
+      const result = await syncDailyDigestEvents(
+        accessToken,
+        calendarId,
+        events,
+        reminders,
+        timeZone,
+        timeHHMM,
+        onlyWithEvents,
+        now,
+        DAILY_DIGEST_DAYS_AHEAD
+      );
+      updateDigestSettings({
+        syncedCalendarId: calendarId,
+        lastSyncedAt: new Date().toISOString(),
+        lastSyncedFingerprint: fingerprint,
+      });
+      pushToast(
+        'Avisos sincronitzats',
+        `${result.activeDays} ${result.activeDays === 1 ? 'dia actiu' : 'dies actius'} a les ${timeHHMM} a Google Calendar.`
+      );
+      return result;
     } catch (err) {
+      if (err instanceof CalendarApiError && err.status === 401) {
+        handleAuthExpired();
+        throw new Error('La sessió ha caducat.');
+      }
       if (err instanceof CalendarApiError && err.status === 403) {
         setNeedsWriteReauth(true);
         throw new Error(
-          "Falta permís per crear esdeveniments. Prem «Reconnecta» a la pestanya Planificador."
+          "Falta permís per crear o actualitzar esdeveniments. Prem «Reconnecta» a la pestanya Planificador."
         );
       }
       throw err;
     }
+  };
+
+  const handleAddTodo = (text: string, scope: TodoScope) => {
+    const category = scope === 'uni' ? 'deure' : 'recordatori';
+    const item = createReminder(text, category, undefined, scope);
+    setReminders((prev) => [item, ...prev]);
+  };
+
+  const handleClearCompletedTodos = (scope: TodoScope) => {
+    setReminders((prev) =>
+      prev.filter((item) => !(item.completed && inferReminderScope(item) === scope))
+    );
   };
 
   const handleToggleReminder = (id: string) => {
@@ -657,7 +698,17 @@ export default function App() {
             onRequestPermission={requestNotificationPermission}
             onTestSummary={() => fireSummaryNotification(true)}
             writableCalendars={writableCalendars}
-            onCreateDailyCalendarReminder={handleCreateDailyCalendarReminder}
+            onSyncDailyCalendarDigest={handleSyncDailyCalendarDigest}
+          />
+        )}
+
+        {activeView === 'todo' && (
+          <TodoView
+            reminders={reminders}
+            onAddTodo={handleAddTodo}
+            onToggleTodo={handleToggleReminder}
+            onDeleteTodo={handleDeleteReminder}
+            onClearCompleted={handleClearCompletedTodos}
           />
         )}
       </main>

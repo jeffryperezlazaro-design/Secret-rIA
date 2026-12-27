@@ -41,6 +41,10 @@ export function useDailyDigest(
   const fireSummaryNotification = useCallback(
     (isTest = false) => {
       const summary = buildCompactDailySummary(events, reminders, now, timeZone);
+      if (!isTest && settings.onlyWithEvents && !summary.hasEvents) {
+        return;
+      }
+
       const bodyText = summary.lines.join('\n');
       const titleText = isTest ? `Resum matinal · ${summary.title}` : summary.title;
 
@@ -61,7 +65,7 @@ export function useDailyDigest(
         }
       }
     },
-    [events, reminders, now, timeZone, onInAppToast]
+    [events, reminders, now, timeZone, settings.onlyWithEvents, onInAppToast]
   );
 
   // Comprova cada segon (via `now`) si ja toca enviar el resum diari (p. ex. 08:00)

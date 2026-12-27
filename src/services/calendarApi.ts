@@ -1,5 +1,12 @@
-import { CalendarEvent, CalendarItem, ParsedEventDraft } from '../types/calendar';
-import { addDays, parseLocalDateString } from '../utils/dateUtils';
+import { CalendarEvent, CalendarItem, ParsedEventDraft, ReminderItem } from '../types/calendar';
+import {
+  addDays,
+  buildCompactDailySummary,
+  DAILY_DIGEST_DAYS_AHEAD,
+  endOfDay,
+  parseLocalDateString,
+  startOfDay,
+} from '../utils/dateUtils';
 import { isUniversityCalendar, sortCalendars } from '../utils/universityMatcher';
 
 const API_BASE = 'https://www.googleapis.com/calendar/v3';
@@ -54,6 +61,9 @@ interface GoogleEventItem {
   conferenceData?: {
     entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
   };
+  extendedProperties?: {
+    private?: Record<string, string>;
+  };
 }
 
 async function fetchJson<T>(
@@ -82,6 +92,10 @@ async function fetchJson<T>(
       // ignore JSON parse errors
     }
     throw new CalendarApiError(apiMessage, response.status, apiCode);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;
@@ -147,6 +161,7 @@ async function fetchEventsForCalendar(
 
   for (const item of items) {
     if (item.status === 'cancelled') continue;
+    if (item.extendedProperties?.private?.secretariaDigest === 'true') continue;
     if (!item.start || !item.end) continue;
 
     const isAllDay = Boolean(item.start.date && !item.start.dateTime);
@@ -298,47 +313,169 @@ export async function createCalendarEvent(
   );
 }
 
+export interface DailyDigestSyncResult {
+  created: number;
+  updated: number;
+  deleted: number;
+  skipped: number;
+  activeDays: number;
+}
+
 /**
- * Crea un recordatori diari recurrent a Google Calendar (per rebre notificació nativa al mòbil).
+ * Sincronitza els recordatoris matinals (p. ex. 08:00) dels propers dies a Google Calendar.
+ * Només crea o manté el recordatori els dies amb classes/esdeveniments (si `onlyWithEvents` és cert),
+ * i hi inclou el resum concret de l'horari d'aquell dia.
  */
-export async function createDailyDigestEvent(
+export async function syncDailyDigestEvents(
   accessToken: string,
   calendarId: string,
+  events: CalendarEvent[],
+  reminders: ReminderItem[],
   timeZone: string,
-  timeHHMM: string
-): Promise<GoogleEventItem> {
-  const today = formatIsoDateOnly(new Date());
-  const [hh, mm] = timeHHMM.split(':').map(Number);
-  const startMin = hh * 60 + mm;
-  const endMin = Math.min(23 * 60 + 59, startMin + 5);
-  const endTime = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
-
-  const body = {
-    summary: 'SecretàrIA · Repassa les classes d’avui',
-    description:
-      'Obre SecretàrIA per consultar el resum compacte de les classes, aules i deures pendents d’avui.',
-    start: {
-      dateTime: buildLocalDateTime(today, timeHHMM),
-      timeZone,
-    },
-    end: {
-      dateTime: buildLocalDateTime(today, endTime),
-      timeZone,
-    },
-    recurrence: ['RRULE:FREQ=DAILY'],
-    reminders: {
-      useDefault: false,
-      overrides: [{ method: 'popup', minutes: 0 }],
-    },
-  };
-
+  timeHHMM: string,
+  onlyWithEvents: boolean,
+  startDay: Date = new Date(),
+  daysAhead: number = DAILY_DIGEST_DAYS_AHEAD
+): Promise<DailyDigestSyncResult> {
   const encodedId = encodeURIComponent(calendarId);
-  return fetchJson<GoogleEventItem>(
-    `${API_BASE}/calendars/${encodedId}/events`,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }
+  const baseDay = startOfDay(startDay);
+  const rangeEnd = endOfDay(addDays(baseDay, daysAhead));
+
+  // Llegim els avisos matinals ja creats per SecretàrIA dins d'aquesta finestra
+  const params = new URLSearchParams({
+    singleEvents: 'true',
+    privateExtendedProperty: 'secretariaDigest=true',
+    timeMin: baseDay.toISOString(),
+    timeMax: rangeEnd.toISOString(),
+    timeZone,
+    maxResults: '250',
+  });
+
+  const existingData = await fetchJson<{ items?: GoogleEventItem[] }>(
+    `${API_BASE}/calendars/${encodedId}/events?${params.toString()}`,
+    accessToken
   );
+
+  const existingByDate = new Map<string, GoogleEventItem[]>();
+  for (const item of existingData.items ?? []) {
+    if (item.status === 'cancelled') continue;
+    const dateKey =
+      item.extendedProperties?.private?.secretariaDigestDate ||
+      item.start?.dateTime?.slice(0, 10) ||
+      item.start?.date;
+    if (!dateKey) continue;
+    const list = existingByDate.get(dateKey) ?? [];
+    list.push(item);
+    existingByDate.set(dateKey, list);
+  }
+
+  const [hh, mm] = (timeHHMM || '08:00').split(':').map(Number);
+  const safeH = Number.isNaN(hh) ? 8 : hh;
+  const safeM = Number.isNaN(mm) ? 0 : mm;
+  const startMin = safeH * 60 + safeM;
+  const endMin = Math.min(23 * 60 + 59, startMin + 5);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const normStartTime = `${pad(safeH)}:${pad(safeM)}`;
+  const endTime = `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`;
+
+  let created = 0;
+  let updated = 0;
+  let deleted = 0;
+  let skipped = 0;
+  let activeDays = 0;
+
+  for (let i = 0; i < daysAhead; i += 1) {
+    const day = addDays(baseDay, i);
+    const dayIso = formatIsoDateOnly(day);
+    const summary = buildCompactDailySummary(events, reminders, day, timeZone);
+    const existingList = existingByDate.get(dayIso) ?? [];
+
+    // Si hi hagués duplicats del mateix dia, eliminem els sobrants
+    const primaryExisting = existingList[0];
+    const duplicates = existingList.slice(1);
+    for (const dup of duplicates) {
+      await fetchJson<void>(
+        `${API_BASE}/calendars/${encodedId}/events/${encodeURIComponent(dup.id)}`,
+        accessToken,
+        { method: 'DELETE' }
+      );
+      deleted += 1;
+    }
+
+    if (onlyWithEvents && !summary.hasEvents) {
+      if (primaryExisting) {
+        await fetchJson<void>(
+          `${API_BASE}/calendars/${encodedId}/events/${encodeURIComponent(primaryExisting.id)}`,
+          accessToken,
+          { method: 'DELETE' }
+        );
+        deleted += 1;
+      }
+      continue;
+    }
+
+    activeDays += 1;
+    const desiredTitle = `SecretàrIA · ${summary.title}`;
+    const desiredDescription = `${summary.lines.join('\n')}\n\nActualitzat automàticament amb SecretàrIA.`;
+    const desiredStartDateTime = buildLocalDateTime(dayIso, normStartTime);
+    const desiredEndDateTime = buildLocalDateTime(dayIso, endTime);
+
+    const payload = {
+      summary: desiredTitle,
+      description: desiredDescription,
+      start: {
+        dateTime: desiredStartDateTime,
+        timeZone,
+      },
+      end: {
+        dateTime: desiredEndDateTime,
+        timeZone,
+      },
+      reminders: {
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: 0 }],
+      },
+      extendedProperties: {
+        private: {
+          secretariaDigest: 'true',
+          secretariaDigestDate: dayIso,
+        },
+      },
+    };
+
+    if (primaryExisting) {
+      const existingStartPrefix = (primaryExisting.start?.dateTime || '').slice(0, 16);
+      const desiredStartPrefix = desiredStartDateTime.slice(0, 16);
+      const isSame =
+        primaryExisting.summary === desiredTitle &&
+        (primaryExisting.description || '') === desiredDescription &&
+        existingStartPrefix === desiredStartPrefix;
+
+      if (isSame) {
+        skipped += 1;
+      } else {
+        await fetchJson<GoogleEventItem>(
+          `${API_BASE}/calendars/${encodedId}/events/${encodeURIComponent(primaryExisting.id)}`,
+          accessToken,
+          {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          }
+        );
+        updated += 1;
+      }
+    } else {
+      await fetchJson<GoogleEventItem>(
+        `${API_BASE}/calendars/${encodedId}/events`,
+        accessToken,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }
+      );
+      created += 1;
+    }
+  }
+
+  return { created, updated, deleted, skipped, activeDays };
 }

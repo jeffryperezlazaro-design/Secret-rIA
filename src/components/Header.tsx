@@ -14,6 +14,7 @@ const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
   { id: 'planner', label: 'Planificador' },
   { id: 'week', label: 'Setmana' },
   { id: 'notices', label: 'Avisos' },
+  { id: 'todo', label: 'Coses a fer' },
 ];
 
 export function Header({
