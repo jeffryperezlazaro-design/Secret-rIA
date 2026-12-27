@@ -1,0 +1,6 @@
+{
+  "name": "SecretàrIA",
+  "description": "Planificador universitari en català connectat a Google Calendar en temps real per consultar les classes d'avui i de la setmana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
