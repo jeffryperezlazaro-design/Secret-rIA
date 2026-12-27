@@ -41,6 +41,10 @@ interface PlannerHomeViewProps {
   onSaveEventToGoogle: (draft: ParsedEventDraft) => Promise<void>;
   onSaveTaskLocal: (draft: ParsedTaskDraft) => void;
   onToggleReminder: (id: string) => void;
+  onUpdateReminder: (
+    id: string,
+    patch: Partial<Pick<ReminderItem, 'text' | 'dueDate' | 'category' | 'scope' | 'completed'>>
+  ) => void;
   onDeleteReminder: (id: string) => void;
 }
 
@@ -70,6 +74,7 @@ export function PlannerHomeView({
   onSaveEventToGoogle,
   onSaveTaskLocal,
   onToggleReminder,
+  onUpdateReminder,
   onDeleteReminder,
 }: PlannerHomeViewProps) {
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -116,11 +121,14 @@ export function PlannerHomeView({
       {/* 1. Targeta superior: El meu planificador (text + veu + Actualitza Google) */}
       <PlannerAssistantCard
         writableCalendars={writableCalendars}
+        reminders={reminders}
         onRefreshGoogle={onRefreshGoogle}
         isRefreshing={isRefreshing}
         lastStatusText={lastStatusText}
         onSaveEventToGoogle={onSaveEventToGoogle}
         onSaveTaskLocal={onSaveTaskLocal}
+        onUpdateReminder={onUpdateReminder}
+        onDeleteReminder={onDeleteReminder}
         timeZone={timeZone}
         needsWriteReauth={needsWriteReauth}
         onReconnectGoogle={onReconnectGoogle}
@@ -145,7 +153,7 @@ export function PlannerHomeView({
         {/* Targeta dreta: Dia DD/MM/YYYY */}
         <section
           aria-label={`Resum del dia ${formatShortDateNumeric(selectedDate)}`}
-          className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] p-4 flex flex-col justify-between gap-4"
+          className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] p-4 flex flex-col justify-between gap-4"
         >
           <div className="space-y-3">
             <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -156,7 +164,7 @@ export function PlannerHomeView({
                 <button
                   type="button"
                   onClick={() => onSelectDate(new Date())}
-                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  className="text-xs font-medium text-upf-600 dark:text-upf-400 hover:underline cursor-pointer"
                 >
                   Torna a avui
                 </button>
@@ -197,7 +205,7 @@ export function PlannerHomeView({
                       type="button"
                       onClick={() => onToggleReminder(task.id)}
                       aria-label="Marca com a fet"
-                      className="mt-0.5 w-4 h-4 rounded border border-slate-300 dark:border-slate-600 hover:border-indigo-500 shrink-0 cursor-pointer"
+                      className="mt-0.5 w-4 h-4 rounded border border-slate-300 dark:border-slate-600 hover:border-upf-500 shrink-0 cursor-pointer"
                     />
                     <span className="text-slate-800 dark:text-slate-200 break-words">
                       {task.text}
@@ -227,7 +235,7 @@ export function PlannerHomeView({
       {/* 3. Classes · [dia seleccionat] amb targetes pastel arrodonides */}
       <section
         aria-label={`Classes del ${formatFullDate(selectedDate, timeZone)}`}
-        className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] p-4 space-y-3"
+        className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] p-4 space-y-3"
       >
         <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
           Classes · {formatFullDate(selectedDate, timeZone)}
@@ -254,7 +262,7 @@ export function PlannerHomeView({
                   key={ev.id}
                   type="button"
                   onClick={() => onSelectEvent(ev)}
-                  className={`w-full text-left rounded-xl border px-4 py-3 transition-[filter,opacity] hover:brightness-97 dark:hover:brightness-110 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${style.cardClass} ${
+                  className={`w-full text-left rounded-xl border px-4 py-3 transition-[filter,opacity] hover:brightness-97 dark:hover:brightness-110 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-500 ${style.cardClass} ${
                     isPast ? 'opacity-65' : ''
                   }`}
                 >
@@ -304,7 +312,7 @@ export function PlannerHomeView({
       {/* 4. Deures pendents */}
       <section
         aria-label="Deures pendents"
-        className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] p-4 space-y-3"
+        className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] p-4 space-y-3"
       >
         <div className="pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
           <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
@@ -332,7 +340,7 @@ export function PlannerHomeView({
                   className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                     item.completed
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500'
+                      : 'border-slate-300 dark:border-slate-600 hover:border-upf-500'
                   }`}
                 >
                   {item.completed && <Check className="w-3.5 h-3.5" strokeWidth={3} />}

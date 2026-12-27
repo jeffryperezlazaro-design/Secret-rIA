@@ -524,6 +524,15 @@ export default function App() {
     );
   };
 
+  const handleUpdateReminder = (
+    id: string,
+    patch: Partial<Pick<ReminderItem, 'text' | 'dueDate' | 'category' | 'scope' | 'completed'>>
+  ) => {
+    setReminders((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    );
+  };
+
   const handleDeleteReminder = (id: string) => {
     setReminders((prev) => prev.filter((item) => item.id !== id));
   };
@@ -551,7 +560,7 @@ export default function App() {
   const showCalendarFilter = activeView === 'planner' || activeView === 'week';
 
   return (
-    <div className="min-h-screen bg-[#F4F5FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#F2F3F5] dark:bg-[#0E1013] text-slate-900 dark:text-slate-100 flex flex-col">
       <Header
         activeView={activeView}
         onSelectView={setActiveView}
@@ -630,7 +639,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsCalendarDrawerOpen(true)}
-              className="min-h-[36px] px-3 inline-flex items-center gap-2 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="min-h-[36px] px-3 inline-flex items-center gap-2 rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Calendaris</span>
@@ -668,6 +677,7 @@ export default function App() {
               onSaveEventToGoogle={handleSaveEventToGoogle}
               onSaveTaskLocal={handleSaveTaskLocal}
               onToggleReminder={handleToggleReminder}
+              onUpdateReminder={handleUpdateReminder}
               onDeleteReminder={handleDeleteReminder}
             />
           ))}

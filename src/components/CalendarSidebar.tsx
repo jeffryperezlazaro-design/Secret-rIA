@@ -74,7 +74,7 @@ export function CalendarSidebar({
             <button
               type="button"
               onClick={onSelectOnlyUniversity}
-              className="font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+              className="font-medium text-upf-600 dark:text-upf-400 hover:underline whitespace-nowrap cursor-pointer"
             >
               Només universitat
             </button>
@@ -103,7 +103,7 @@ export function CalendarSidebar({
                 key={calendar.id}
                 type="button"
                 onClick={() => onToggleCalendar(calendar.id)}
-                className="w-full min-h-[44px] flex items-center gap-3 px-2.5 py-2 rounded-lg text-left hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full min-h-[44px] flex items-center gap-3 px-2.5 py-2 rounded-lg text-left hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-500"
                 aria-pressed={isSelected}
               >
                 <span
@@ -163,7 +163,7 @@ export function CalendarSidebar({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative w-80 max-w-[85vw] h-full bg-white dark:bg-[#111827] border-r border-slate-200 dark:border-slate-800 p-5 shadow-xl animate-drawer-in">
+          <aside className="relative w-80 max-w-[85vw] h-full bg-white dark:bg-[#171A1F] border-r border-slate-200 dark:border-slate-800 p-5 shadow-xl animate-drawer-in">
             {content}
           </aside>
         </div>
@@ -187,7 +187,7 @@ export function CalendarFilterTrigger({
     <button
       type="button"
       onClick={onClick}
-      className="lg:hidden min-h-[40px] px-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+      className="lg:hidden min-h-[40px] px-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A1F] text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
     >
       <SlidersHorizontal className="w-4 h-4" />
       <span>Calendaris</span>

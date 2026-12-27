@@ -25,14 +25,18 @@ export function Header({
   onLogout,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 h-14 bg-white/90 dark:bg-[#090D16]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
+    <header className="sticky top-0 z-30 h-14 bg-white dark:bg-[#14161A] border-t-[3px] border-t-upf-600 border-b border-[#DDE1E6] dark:border-[#2A2F38]">
       <div className="max-w-5xl mx-auto px-4 h-full flex items-center justify-between gap-6">
         <button
           type="button"
           onClick={() => onSelectView('planner')}
-          className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-md"
+          className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-[#1F242B] dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-600 rounded-md"
         >
-          SecretàrIA
+          <span
+            aria-hidden="true"
+            className="w-2.5 h-5 rounded-[2px] bg-upf-600 shrink-0"
+          />
+          <span>SecretàrIA</span>
         </button>
 
         <nav
@@ -48,15 +52,15 @@ export function Header({
                 onClick={() => onSelectView(item.id)}
                 className={`relative h-full inline-flex items-center text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-slate-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'text-upf-700 dark:text-upf-400 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-[#1F242B] dark:hover:text-slate-200'
                 }`}
               >
                 {item.label}
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-indigo-600 dark:bg-indigo-400"
+                    className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-upf-600 dark:bg-upf-400"
                   />
                 )}
               </button>

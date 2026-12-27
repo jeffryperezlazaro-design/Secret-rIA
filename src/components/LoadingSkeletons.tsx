@@ -1,6 +1,6 @@
 export function AuthLoadingScreen() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#090D16] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0E1013] flex items-center justify-center p-6">
       <div className="flex flex-col items-center gap-4 text-center">
         <div
           className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-slate-700 border-t-blue-600 dark:border-t-blue-400 animate-spin"

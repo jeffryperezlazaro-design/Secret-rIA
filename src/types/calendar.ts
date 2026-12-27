@@ -91,6 +91,17 @@ export interface PlannerParseResponse {
   }>;
 }
 
+export interface PendingReminderAction {
+  id: string;
+  action: 'edit' | 'delete';
+  reminderId: string;
+  originalText: string;
+  originalDueDate?: string;
+  newText: string;
+  newDueDate: string;
+  saved?: boolean;
+}
+
 export interface ChatTurn {
   id: string;
   role: 'user' | 'assistant';
@@ -98,6 +109,7 @@ export interface ChatTurn {
   timestamp: Date;
   pendingEvents?: ParsedEventDraft[];
   pendingTasks?: ParsedTaskDraft[];
+  pendingReminderActions?: PendingReminderAction[];
   isVoice?: boolean;
 }
 

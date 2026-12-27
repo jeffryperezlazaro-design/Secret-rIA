@@ -30,7 +30,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
           onClick={handleClick}
           aria-label="Instal·la al mòbil"
           title="Instal·la l'app"
-          className="min-h-[40px] px-2.5 inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="min-h-[40px] px-2.5 inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-upf-700 dark:text-upf-300 hover:bg-upf-50 dark:hover:bg-upf-950/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-4 h-4" />
           <span className="hidden sm:inline">Instal·la</span>
@@ -39,7 +39,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
         <button
           type="button"
           onClick={handleClick}
-          className="min-h-[42px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          className="min-h-[42px] px-4 rounded-xl bg-upf-600 hover:bg-upf-700 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
         >
           <Download className="w-4 h-4" />
           <span>{isInstallable ? "Instal·la l'app al dispositiu" : 'Com instal·lar-la al mòbil'}</span>
@@ -58,7 +58,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
             onClick={() => setShowGuide(false)}
             aria-hidden="true"
           />
-          <div className="relative w-full sm:max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 space-y-4 animate-drawer-in">
+          <div className="relative w-full sm:max-w-md bg-white dark:bg-[#171A1F] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 space-y-4 animate-drawer-in">
             <div className="flex items-start justify-between gap-3">
               <h2
                 id="pwa-guide-title"

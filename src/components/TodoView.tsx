@@ -82,7 +82,7 @@ function NotepadSection({
   return (
     <section
       aria-label={`Bloc de notes: ${title}`}
-      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] flex flex-col overflow-hidden"
+      className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] flex flex-col overflow-hidden"
     >
       {/* Capçalera de secció */}
       <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
@@ -127,13 +127,13 @@ function NotepadSection({
           onPaste={handlePaste}
           placeholder={placeholder}
           aria-label={`Afegeix una tasca a ${title}`}
-          className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1623] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#121519] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-500"
         />
         <button
           type="submit"
           disabled={!draft.trim()}
           aria-label={`Afegeix a ${title}`}
-          className="min-h-[42px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          className="min-h-[42px] px-3.5 rounded-xl bg-upf-600 hover:bg-upf-700 text-white text-sm font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <Plus className="w-4 h-4" />
           <span className="hidden sm:inline">Afegeix</span>
@@ -162,10 +162,10 @@ function NotepadSection({
                       : `Marca «${item.text}» com a fet`
                   }
                   aria-pressed={item.completed}
-                  className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-500 ${
                     item.completed
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500 bg-white dark:bg-slate-900'
+                      : 'border-slate-300 dark:border-slate-600 hover:border-upf-500 bg-white dark:bg-slate-900'
                   }`}
                 >
                   {item.completed && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -174,7 +174,7 @@ function NotepadSection({
                 <button
                   type="button"
                   onClick={() => onToggle(item.id)}
-                  className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                  className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-500 rounded"
                 >
                   <p
                     className={`text-sm leading-snug break-words ${
@@ -247,7 +247,7 @@ export function TodoView({
           placeholder="Ex: Acabar PAC 2 de Macroeconomia..."
           emptyText="Cap feina o deure universitari apuntat."
           items={uniItems}
-          accentClass="bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+          accentClass="bg-upf-100 text-upf-700 dark:bg-upf-950/60 dark:text-upf-300"
           icon={GraduationCap}
           onAdd={onAddTodo}
           onToggle={onToggleTodo}

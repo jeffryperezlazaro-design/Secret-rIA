@@ -44,7 +44,7 @@ export function EventDetailModal({ event, timeZone, onClose }: EventDetailModalP
         aria-hidden="true"
       />
 
-      <div className="relative w-full sm:max-w-lg max-h-[88vh] bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-drawer-in">
+      <div className="relative w-full sm:max-w-lg max-h-[88vh] bg-white dark:bg-[#171A1F] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-drawer-in">
         {/* Agafador visual per a mòbil */}
         <div className="sm:hidden pt-3 pb-1 flex justify-center">
           <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" aria-hidden="true" />
@@ -118,7 +118,7 @@ export function EventDetailModal({ event, timeZone, onClose }: EventDetailModalP
                   href={event.meetLink}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-blue-600 dark:text-blue-400 hover:underline break-all"
+                  className="text-upf-600 dark:text-upf-400 hover:underline break-all"
                 >
                   Obre la videotrucada
                 </a>
@@ -159,7 +159,7 @@ export function EventDetailModal({ event, timeZone, onClose }: EventDetailModalP
               href={event.htmlLink}
               target="_blank"
               rel="noreferrer"
-              className="min-h-[40px] inline-flex items-center gap-2 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              className="min-h-[40px] inline-flex items-center gap-2 text-sm font-medium text-upf-600 dark:text-upf-400 hover:underline"
             >
               <ExternalLink className="w-4 h-4" />
               <span>Obre a Google Calendar</span>

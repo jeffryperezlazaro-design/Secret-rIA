@@ -20,9 +20,9 @@ export function ToastBanner({ toasts, onDismiss, timeZone }: ToastBannerProps) {
         <div
           key={toast.id}
           role="status"
-          className="pointer-events-auto animate-toast-in rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] shadow-lg p-4 flex items-start gap-3"
+          className="pointer-events-auto animate-toast-in rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#171A1F] shadow-lg p-4 flex items-start gap-3"
         >
-          <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-upf-50 dark:bg-upf-950/60 text-upf-600 dark:text-upf-400 flex items-center justify-center shrink-0">
             <Bell className="w-4 h-4" />
           </div>
           <div className="flex-1 min-w-0">

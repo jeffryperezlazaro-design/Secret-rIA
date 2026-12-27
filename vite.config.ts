@@ -25,8 +25,8 @@ export default defineConfig(() => {
           short_name: 'SecretàrIA',
           description:
             'Planificador universitari en català connectat a Google Calendar amb veu, calendari mensual i resum matinal.',
-          theme_color: '#4F46E5',
-          background_color: '#F4F5FA',
+          theme_color: '#C8102E',
+          background_color: '#F2F3F5',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',

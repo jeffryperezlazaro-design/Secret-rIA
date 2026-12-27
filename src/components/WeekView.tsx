@@ -85,14 +85,14 @@ export function WeekView({
             type="button"
             onClick={() => onChangeWeek('prev')}
             aria-label="Setmana anterior"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A1F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => onChangeWeek('today')}
-            className="min-h-[40px] px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[40px] px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A1F] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Avui
           </button>
@@ -100,7 +100,7 @@ export function WeekView({
             type="button"
             onClick={() => onChangeWeek('next')}
             aria-label="Setmana següent"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A1F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -108,12 +108,12 @@ export function WeekView({
       </div>
 
       {/* Graella setmanal unificada (mòbil, tauleta i escriptori) de dilluns a diumenge */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A1F] overflow-hidden">
         <div className="overflow-x-auto subtle-scroll">
           <div className="min-w-[660px] md:min-w-[760px]">
             {/* Capçalera dies */}
             <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] md:grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-slate-800">
-              <div className="sticky left-0 z-20 bg-white dark:bg-[#111827] border-r border-slate-100 dark:border-slate-800/80 py-2.5 md:py-3 px-1.5 text-[10px] font-mono text-slate-400 flex items-end justify-end">
+              <div className="sticky left-0 z-20 bg-white dark:bg-[#171A1F] border-r border-slate-100 dark:border-slate-800/80 py-2.5 md:py-3 px-1.5 text-[10px] font-mono text-slate-400 flex items-end justify-end">
                 {/* espai eix hores */}
               </div>
               {weekDays.map((day) => {
@@ -122,13 +122,13 @@ export function WeekView({
                   <div
                     key={day.toISOString()}
                     className={`py-2.5 md:py-3 px-1.5 md:px-2 text-center border-l border-slate-100 dark:border-slate-800/80 ${
-                      isToday ? 'bg-indigo-50/70 dark:bg-indigo-950/25' : ''
+                      isToday ? 'bg-upf-50/70 dark:bg-upf-950/25' : ''
                     }`}
                   >
                     <div
                       className={`text-[11px] font-medium ${
                         isToday
-                          ? 'text-indigo-600 dark:text-indigo-400'
+                          ? 'text-upf-600 dark:text-upf-400'
                           : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
@@ -137,7 +137,7 @@ export function WeekView({
                     <div
                       className={`text-sm md:text-base font-display font-bold tabular-nums mt-0.5 ${
                         isToday
-                          ? 'text-indigo-700 dark:text-indigo-300'
+                          ? 'text-upf-700 dark:text-upf-300'
                           : 'text-slate-900 dark:text-slate-100'
                       }`}
                     >
@@ -151,7 +151,7 @@ export function WeekView({
             {/* Franja tot el dia */}
             {hasAllDayThisWeek && (
               <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] md:grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
-                <div className="sticky left-0 z-20 bg-slate-50 dark:bg-[#0f1623] border-r border-slate-100 dark:border-slate-800/80 py-2 px-1 text-[9px] md:text-[10px] text-slate-500 dark:text-slate-400 text-right leading-tight">
+                <div className="sticky left-0 z-20 bg-slate-50 dark:bg-[#121519] border-r border-slate-100 dark:border-slate-800/80 py-2 px-1 text-[9px] md:text-[10px] text-slate-500 dark:text-slate-400 text-right leading-tight">
                   Tot el dia
                 </div>
                 {weekDays.map((day) => {
@@ -187,7 +187,7 @@ export function WeekView({
             <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] md:grid-cols-[56px_repeat(7,minmax(0,1fr))] relative">
               {/* Eix de les hores fix en fer scroll lateral al mòbil */}
               <div
-                className="sticky left-0 z-30 bg-white dark:bg-[#111827] border-r border-slate-100 dark:border-slate-800/80 select-none"
+                className="sticky left-0 z-30 bg-white dark:bg-[#171A1F] border-r border-slate-100 dark:border-slate-800/80 select-none"
                 style={{ height: `${totalHeight}px` }}
               >
                 {hours.map((hour, idx) => (
@@ -210,7 +210,7 @@ export function WeekView({
                   <div
                     key={`col-${day.toISOString()}`}
                     className={`relative border-l border-slate-100 dark:border-slate-800/80 ${
-                      isToday ? 'bg-indigo-50/30 dark:bg-indigo-950/10' : ''
+                      isToday ? 'bg-upf-50/30 dark:bg-upf-950/10' : ''
                     }`}
                     style={{ height: `${totalHeight}px` }}
                   >
@@ -255,7 +255,7 @@ export function WeekView({
                             width: `calc(${widthPct}% - 4px)`,
                           }}
                           title={`${event.title} · ${formatEventTimeRange(event, timeZone)}`}
-                          className={`absolute z-10 rounded-lg border px-1.5 py-1 text-left overflow-hidden hover:brightness-95 dark:hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${style.cardClass}`}
+                          className={`absolute z-10 rounded-lg border px-1.5 py-1 text-left overflow-hidden hover:brightness-95 dark:hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-500 ${style.cardClass}`}
                         >
                           <div className="flex items-start gap-1">
                             <span

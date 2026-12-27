@@ -17,7 +17,7 @@ export function MobileBottomNav({ activeView, onSelectView }: MobileBottomNavPro
   return (
     <nav
       aria-label="Navegació mòbil"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 dark:bg-[#0E1013]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800"
     >
       <div className="grid grid-cols-4 h-full">
         {ITEMS.map((item) => {
@@ -30,7 +30,7 @@ export function MobileBottomNav({ activeView, onSelectView }: MobileBottomNavPro
               onClick={() => onSelectView(item.id)}
               className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer whitespace-nowrap px-0.5 ${
                 isActive
-                  ? 'text-indigo-600 dark:text-indigo-400'
+                  ? 'text-upf-600 dark:text-upf-400'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >

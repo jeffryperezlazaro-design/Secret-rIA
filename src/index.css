@@ -5,6 +5,19 @@
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Paleta institucional UPF (Aula Global / Campus Global · Pantone 186) */
+  --color-upf-50: #fdf2f4;
+  --color-upf-100: #fbe4e8;
+  --color-upf-200: #f7cbd3;
+  --color-upf-300: #ef9fad;
+  --color-upf-400: #e3667c;
+  --color-upf-500: #d9304d;
+  --color-upf-600: #c8102e;
+  --color-upf-700: #a60d26;
+  --color-upf-800: #8a0e23;
+  --color-upf-900: #741022;
+  --color-upf-950: #420510;
 }
 
 @layer base {
@@ -76,7 +89,7 @@
 }
 
 .gsi-material-button:focus-visible {
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.32);
 }
 
 .gsi-material-button:disabled {

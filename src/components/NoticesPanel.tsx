@@ -164,7 +164,7 @@ export function NoticesPanel({
       </div>
 
       {/* Configuració del resum de les 08:00 */}
-      <section className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 space-y-5">
+      <section className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-0.5">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -190,7 +190,7 @@ export function NoticesPanel({
               onClick={() => onUpdateSettings({ enabled: !settings.enabled })}
               className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 settings.enabled
-                  ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                  ? 'bg-upf-600 text-white hover:bg-upf-700'
                   : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
               }`}
             >
@@ -216,7 +216,7 @@ export function NoticesPanel({
             onClick={() => onUpdateSettings({ onlyWithEvents: !settings.onlyWithEvents })}
             className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
               settings.onlyWithEvents
-                ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                ? 'bg-upf-600 text-white hover:bg-upf-700'
                 : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
             }`}
           >
@@ -234,7 +234,7 @@ export function NoticesPanel({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 font-medium text-upf-600 dark:text-upf-400 hover:underline cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copiat' : 'Copia'}</span>
@@ -255,7 +255,7 @@ export function NoticesPanel({
           <button
             type="button"
             onClick={onTestSummary}
-            className="min-h-[42px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[42px] px-4 rounded-xl bg-upf-600 hover:bg-upf-700 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
           >
             <Bell className="w-4 h-4" />
             <span>Envia prova ara</span>
@@ -287,7 +287,7 @@ export function NoticesPanel({
       </section>
 
       {/* Notificació nativa al mòbil amb l'app tancada (via Google Calendar) */}
-      <section className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 space-y-4">
+      <section className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] p-5 space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
             <Smartphone className="w-4.5 h-4.5" />
@@ -338,7 +338,7 @@ export function NoticesPanel({
             onClick={() => setShowConfirmDaily(true)}
             className={`min-h-[42px] px-4 rounded-xl text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 ${
               hasPendingChanges
-                ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                ? 'bg-upf-600 hover:bg-upf-700 text-white'
                 : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
             }`}
           >
@@ -377,7 +377,7 @@ export function NoticesPanel({
                 type="button"
                 disabled={isSyncingDaily}
                 onClick={handleConfirmSync}
-                className="min-h-[38px] px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="min-h-[38px] px-4 rounded-lg bg-upf-600 hover:bg-upf-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {isSyncingDaily && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Confirma</span>
@@ -396,7 +396,7 @@ export function NoticesPanel({
 
       {/* Instal·lació al mòbil com a app (PWA): oculta quan ja està instal·lada */}
       {!isInstalled && (
-        <section className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 space-y-3">
+        <section className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] p-5 space-y-3">
           <div className="space-y-1">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               Instal·la SecretàrIA al mòbil

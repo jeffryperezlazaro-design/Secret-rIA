@@ -28,7 +28,7 @@ export function SignedOutScreen({
     rememberedUser?.displayName?.split(' ')[0] || rememberedUser?.email || null;
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0E1013] text-slate-900 dark:text-slate-100 flex flex-col">
       <header className="w-full max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
         <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
           SecretàrIA
@@ -47,7 +47,7 @@ export function SignedOutScreen({
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
           <div className="lg:col-span-7 space-y-8">
             <div className="space-y-4">
-              <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+              <p className="text-sm font-medium text-upf-600 dark:text-upf-400">
                 {rememberedUser ? 'Sessió recordada' : 'Agenda universitària · Google Calendar'}
               </p>
               <h1
@@ -67,7 +67,7 @@ export function SignedOutScreen({
 
             <div className="space-y-4">
               {rememberedUser && (
-                <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2.5 max-w-full">
+                <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A1F] px-3.5 py-2.5 max-w-full">
                   {rememberedUser.photoURL ? (
                     <img
                       src={rememberedUser.photoURL}
@@ -76,7 +76,7 @@ export function SignedOutScreen({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-upf-100 dark:bg-upf-950/60 text-upf-700 dark:text-upf-300 flex items-center justify-center text-xs font-bold shrink-0">
                       {(rememberedUser.displayName || rememberedUser.email || 'U')[0].toUpperCase()}
                     </div>
                   )}
@@ -111,7 +111,7 @@ export function SignedOutScreen({
                     type="button"
                     onClick={onSwitchAccount}
                     disabled={isSigningIn}
-                    className="min-h-[40px] px-3.5 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                    className="min-h-[40px] px-3.5 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#171A1F] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Tanca sessió / Canvia de compte</span>
@@ -140,14 +140,14 @@ export function SignedOutScreen({
             </div>
           </div>
 
-          <div className="lg:col-span-5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] rounded-2xl p-6 md:p-8 space-y-6">
+          <div className="lg:col-span-5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171A1F] rounded-2xl p-6 md:p-8 space-y-6">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               Què desbloqueja la connexió
             </h2>
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
               <div className="py-4 first:pt-0 flex items-start gap-4">
-                <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-blue-600 dark:text-blue-400">
+                <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-upf-600 dark:text-upf-400">
                   <Clock className="w-4.5 h-4.5" />
                 </div>
                 <div className="space-y-1">
@@ -161,7 +161,7 @@ export function SignedOutScreen({
               </div>
 
               <div className="py-4 flex items-start gap-4">
-                <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-blue-600 dark:text-blue-400">
+                <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-upf-600 dark:text-upf-400">
                   <Calendar className="w-4.5 h-4.5" />
                 </div>
                 <div className="space-y-1">
@@ -175,7 +175,7 @@ export function SignedOutScreen({
               </div>
 
               <div className="py-4 last:pb-0 flex items-start gap-4">
-                <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-blue-600 dark:text-blue-400">
+                <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-upf-600 dark:text-upf-400">
                   <ShieldCheck className="w-4.5 h-4.5" />
                 </div>
                 <div className="space-y-1">

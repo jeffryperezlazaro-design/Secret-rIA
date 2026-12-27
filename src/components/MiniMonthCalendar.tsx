@@ -38,7 +38,7 @@ export function MiniMonthCalendar({
   return (
     <section
       aria-label="Calendari mensual"
-      className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] p-4 space-y-3"
+      className="rounded-xl border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] p-4 space-y-3"
     >
       {/* Capçalera del mes */}
       <div className="flex items-center justify-between gap-2">
@@ -96,7 +96,7 @@ export function MiniMonthCalendar({
             .slice(0, hasDueTask ? 4 : 5)
             .map((ev) => getPastelStyleForTitle(ev.title).dotColor);
           if (hasDueTask) {
-            dotColors.push(isSelected ? '#FFFFFF' : '#6366F1');
+            dotColors.push(isSelected ? '#FFFFFF' : '#C8102E');
           }
 
           return (
@@ -106,12 +106,12 @@ export function MiniMonthCalendar({
               onClick={() => onSelectDate(day)}
               aria-label={`${day.getDate()} de ${formatMonthYear(visibleMonth, timeZone)}`}
               aria-pressed={isSelected}
-              className={`min-h-[44px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              className={`min-h-[44px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-upf-500 ${
                 isSelected
-                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                  ? 'bg-upf-600 border-upf-600 text-white shadow-xs'
                   : isToday
-                  ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 text-indigo-900 dark:text-indigo-200 font-semibold'
-                  : 'bg-white dark:bg-[#0f1623] border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80'
+                  ? 'bg-upf-50/70 dark:bg-upf-950/40 border-upf-300 dark:border-upf-700 text-upf-900 dark:text-upf-200 font-semibold'
+                  : 'bg-white dark:bg-[#121519] border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80'
               }`}
             >
               <span className="text-xs sm:text-sm font-medium tabular-nums leading-none">
