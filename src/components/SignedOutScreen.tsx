@@ -1,9 +1,12 @@
-import { Calendar, Clock, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Calendar, Clock, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { User } from 'firebase/auth';
 import { ThemeMode } from '../types/calendar';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface SignedOutScreenProps {
   onSignIn: () => void;
+  onSwitchAccount?: () => void;
+  rememberedUser?: User | null;
   isSigningIn: boolean;
   notice: string | null;
   theme: ThemeMode;
@@ -13,12 +16,17 @@ interface SignedOutScreenProps {
 
 export function SignedOutScreen({
   onSignIn,
+  onSwitchAccount,
+  rememberedUser = null,
   isSigningIn,
   notice,
   theme,
   onToggleTheme,
   timeZone,
 }: SignedOutScreenProps) {
+  const rememberedLabel =
+    rememberedUser?.displayName?.split(' ')[0] || rememberedUser?.email || null;
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col">
       <header className="w-full max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -39,27 +47,77 @@ export function SignedOutScreen({
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
           <div className="lg:col-span-7 space-y-8">
             <div className="space-y-4">
-              <p className="text-sm font-medium text-blue-600 dark:text-blue-400">
-                Agenda universitària · Només lectura
+              <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+                {rememberedUser ? 'Sessió recordada' : 'Agenda universitària · Google Calendar'}
               </p>
               <h1
                 className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.12]"
                 style={{ fontSize: 'clamp(2.2rem, 4.2vw, 3.5rem)', textWrap: 'balance' }}
               >
-                Les teves classes d&apos;avui i de la setmana, clares en segons.
+                {rememberedLabel
+                  ? `Hola de nou, ${rememberedLabel}.`
+                  : "Les teves classes d'avui i de la setmana, clares en segons."}
               </h1>
               <p className="text-base md:text-lg text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
-                Connecta el teu Google Calendar per veure la classe en curs amb compte enrere,
-                la propera aula i la setmana completa prioritzant el calendari de la universitat.
+                {rememberedUser
+                  ? 'La teva sessió continua oberta. Torna a carregar el teu Google Calendar amb un sol toc sense haver de triar l’usuari.'
+                  : 'Connecta el teu Google Calendar per veure la classe en curs amb compte enrere, la propera aula i la setmana completa prioritzant el calendari de la universitat.'}
               </p>
             </div>
 
             <div className="space-y-4">
-              <GoogleSignInButton
-                onClick={onSignIn}
-                disabled={isSigningIn}
-                label={isSigningIn ? 'Connectant amb Google…' : 'Connecta Google Calendar'}
-              />
+              {rememberedUser && (
+                <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2.5 max-w-full">
+                  {rememberedUser.photoURL ? (
+                    <img
+                      src={rememberedUser.photoURL}
+                      alt=""
+                      className="w-8 h-8 rounded-full shrink-0 object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">
+                      {(rememberedUser.displayName || rememberedUser.email || 'U')[0].toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 text-left">
+                    {rememberedUser.displayName && (
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {rememberedUser.displayName}
+                      </div>
+                    )}
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {rememberedUser.email}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <GoogleSignInButton
+                  onClick={onSignIn}
+                  disabled={isSigningIn}
+                  label={
+                    isSigningIn
+                      ? 'Connectant amb Google…'
+                      : rememberedUser
+                      ? 'Continua al meu horari'
+                      : 'Connecta Google Calendar'
+                  }
+                />
+
+                {rememberedUser && onSwitchAccount && (
+                  <button
+                    type="button"
+                    onClick={onSwitchAccount}
+                    disabled={isSigningIn}
+                    className="min-h-[40px] px-3.5 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Tanca sessió / Canvia de compte</span>
+                  </button>
+                )}
+              </div>
 
               {notice && (
                 <p
@@ -71,7 +129,11 @@ export function SignedOutScreen({
               )}
 
               <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>Accés de només lectura</span>
+                <span>
+                  {rememberedUser
+                    ? 'Només et demanarà l’usuari si tanques la sessió'
+                    : 'Accés amb permís de Google Calendar'}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span>Zona horària detectada: {timeZone}</span>
               </p>

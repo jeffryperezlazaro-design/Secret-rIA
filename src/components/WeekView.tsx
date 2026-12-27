@@ -7,6 +7,7 @@ import {
   formatShortWeekday,
   formatTime,
   formatWeekRange,
+  getPastelStyleForTitle,
   getStartOfWeek,
   getWeekDays,
   isSameDay,
@@ -152,9 +153,9 @@ export function WeekView({
                 onClick={() => setSelectedMobileDayIndex(idx)}
                 className={`min-h-[54px] flex flex-col items-center justify-center rounded-lg transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-slate-900 dark:bg-blue-600 text-white'
+                    ? 'bg-indigo-600 text-white'
                     : isToday
-                    ? 'text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
@@ -168,8 +169,8 @@ export function WeekView({
                   className={`w-1 h-1 rounded-full mt-1 ${
                     hasEvents
                       ? isSelected
-                        ? 'bg-white/90'
-                        : 'bg-blue-500'
+                        ? 'bg-amber-200'
+                        : 'bg-indigo-500'
                       : 'bg-transparent'
                   }`}
                   aria-hidden="true"
@@ -179,40 +180,45 @@ export function WeekView({
           })}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+        <div className="space-y-2">
           {mobileDayEvents.length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400 px-5 py-8 text-center">
-              Cap esdeveniment programat aquest dia.
-            </p>
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-5 py-8 text-center">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Cap esdeveniment programat aquest dia.
+              </p>
+            </div>
           ) : (
-            mobileDayEvents.map((ev) => (
-              <button
-                key={ev.id}
-                type="button"
-                onClick={() => onSelectEvent(ev)}
-                className="w-full min-h-[60px] px-4 py-3.5 flex items-start gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
-              >
-                <span
-                  className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"
-                  style={{ backgroundColor: ev.calendarColor }}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                    {ev.title}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    {formatEventTimeRange(ev, timeZone)} · {ev.calendarName}
-                  </div>
-                  {ev.location && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate">
-                      <MapPin className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{ev.location}</span>
+            mobileDayEvents.map((ev) => {
+              const style = getPastelStyleForTitle(ev.title);
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => onSelectEvent(ev)}
+                  className={`w-full min-h-[60px] rounded-xl border px-4 py-3 flex items-start gap-3 text-left hover:brightness-97 dark:hover:brightness-110 transition-[filter] cursor-pointer ${style.cardClass}`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"
+                    style={{ backgroundColor: style.dotColor }}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-sm font-semibold truncate">
+                      {ev.title}
                     </div>
-                  )}
-                </div>
-              </button>
-            ))
+                    <div className="text-xs opacity-80 tabular-nums">
+                      {formatEventTimeRange(ev, timeZone)} · {ev.calendarName}
+                    </div>
+                    {ev.location && (
+                      <div className="text-xs opacity-75 flex items-center gap-1 truncate">
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{ev.location}</span>
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
       </div>
@@ -232,13 +238,13 @@ export function WeekView({
                   <div
                     key={day.toISOString()}
                     className={`py-3 px-2 text-center border-l border-slate-100 dark:border-slate-800/80 ${
-                      isToday ? 'bg-blue-50/70 dark:bg-blue-950/25' : ''
+                      isToday ? 'bg-indigo-50/70 dark:bg-indigo-950/25' : ''
                     }`}
                   >
                     <div
                       className={`text-[11px] font-medium ${
                         isToday
-                          ? 'text-blue-600 dark:text-blue-400'
+                          ? 'text-indigo-600 dark:text-indigo-400'
                           : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
@@ -247,7 +253,7 @@ export function WeekView({
                     <div
                       className={`text-base font-display font-bold tabular-nums mt-0.5 ${
                         isToday
-                          ? 'text-blue-700 dark:text-blue-300'
+                          ? 'text-indigo-700 dark:text-indigo-300'
                           : 'text-slate-900 dark:text-slate-100'
                       }`}
                     >
@@ -273,18 +279,20 @@ export function WeekView({
                       key={`allday-${day.toISOString()}`}
                       className="p-1 border-l border-slate-100 dark:border-slate-800/80 space-y-1 min-w-0"
                     >
-                      {dayAllDay.map((ev) => (
-                        <button
-                          key={ev.id}
-                          type="button"
-                          onClick={() => onSelectEvent(ev)}
-                          className="w-full text-left px-1.5 py-1 rounded text-[11px] font-medium truncate text-white hover:opacity-90 transition-opacity cursor-pointer"
-                          style={{ backgroundColor: ev.calendarColor }}
-                          title={ev.title}
-                        >
-                          {ev.title}
-                        </button>
-                      ))}
+                      {dayAllDay.map((ev) => {
+                        const style = getPastelStyleForTitle(ev.title);
+                        return (
+                          <button
+                            key={ev.id}
+                            type="button"
+                            onClick={() => onSelectEvent(ev)}
+                            className={`w-full text-left px-1.5 py-1 rounded border text-[11px] font-medium truncate hover:brightness-95 transition-[filter] cursor-pointer ${style.cardClass}`}
+                            title={ev.title}
+                          >
+                            {ev.title}
+                          </button>
+                        );
+                      })}
                     </div>
                   );
                 })}
@@ -315,7 +323,7 @@ export function WeekView({
                   <div
                     key={`col-${day.toISOString()}`}
                     className={`relative border-l border-slate-100 dark:border-slate-800/80 ${
-                      isToday ? 'bg-blue-50/30 dark:bg-blue-950/10' : ''
+                      isToday ? 'bg-indigo-50/30 dark:bg-indigo-950/10' : ''
                     }`}
                     style={{ height: `${totalHeight}px` }}
                   >
@@ -346,6 +354,7 @@ export function WeekView({
                       const widthPct = 100 / totalColumns;
                       const leftPct = column * widthPct;
                       const isCompact = heightPx < 44;
+                      const style = getPastelStyleForTitle(event.title);
 
                       return (
                         <button
@@ -357,24 +366,22 @@ export function WeekView({
                             height: `${heightPx}px`,
                             left: `calc(${leftPct}% + 2px)`,
                             width: `calc(${widthPct}% - 4px)`,
-                            backgroundColor: `${event.calendarColor}1F`,
-                            borderColor: `${event.calendarColor}66`,
                           }}
                           title={`${event.title} · ${formatEventTimeRange(event, timeZone)}`}
-                          className="absolute z-10 rounded-lg border px-1.5 py-1 text-left overflow-hidden hover:brightness-95 dark:hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          className={`absolute z-10 rounded-lg border px-1.5 py-1 text-left overflow-hidden hover:brightness-95 dark:hover:brightness-110 transition-[filter] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${style.cardClass}`}
                         >
                           <div className="flex items-start gap-1">
                             <span
                               className="w-1.5 h-1.5 rounded-full mt-1 shrink-0"
-                              style={{ backgroundColor: event.calendarColor }}
+                              style={{ backgroundColor: style.dotColor }}
                               aria-hidden="true"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="text-[11px] font-semibold leading-tight text-slate-900 dark:text-slate-100 truncate">
+                              <div className="text-[11px] font-semibold leading-tight truncate">
                                 {event.title}
                               </div>
                               {!isCompact && (
-                                <div className="text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                                <div className="text-[10px] font-mono tabular-nums opacity-80 mt-0.5 truncate">
                                   {formatTime(event.start, timeZone)}
                                   {event.location ? ` · ${event.location}` : ''}
                                 </div>

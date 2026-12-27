@@ -1,6 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
+  setPersistence,
+  browserLocalPersistence,
   signInWithPopup,
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -16,17 +18,41 @@ export const CALENDAR_SCOPES = [
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
-const provider = new GoogleAuthProvider();
-for (const scope of CALENDAR_SCOPES) {
-  provider.addScope(scope);
-}
-provider.setCustomParameters({
-  prompt: 'select_account consent',
+// Persistim la sessió de Firebase fins que l'usuari tanqui la sessió explícitament.
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // En navegadors molt restrictius Firebase utilitza la persistència per defecte.
 });
 
 let isSigningIn = false;
 // El token d'accés es desa exclusivament en memòria (mai a localStorage ni sessionStorage).
 let cachedAccessToken: string | null = null;
+
+function createGoogleProvider(options?: {
+  forceAccountSelect?: boolean;
+  forceConsent?: boolean;
+  loginHint?: string | null;
+}): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  for (const scope of CALENDAR_SCOPES) {
+    provider.addScope(scope);
+  }
+
+  const params: Record<string, string> = {};
+  if (options?.forceConsent) {
+    params.prompt = 'consent';
+  } else if (options?.forceAccountSelect) {
+    params.prompt = 'select_account';
+  }
+  const hint = options?.loginHint ?? auth.currentUser?.email;
+  if (hint && !options?.forceAccountSelect) {
+    params.login_hint = hint;
+  }
+
+  if (Object.keys(params).length > 0) {
+    provider.setCustomParameters(params);
+  }
+  return provider;
+}
 
 export function getAuthErrorMessage(err: unknown): string {
   const errorObj = err as { code?: string; message?: string };
@@ -59,7 +85,7 @@ export function getAuthErrorMessage(err: unknown): string {
 
 export const initAuth = (
   onAuthSuccess: (user: User, token: string) => void,
-  onAuthFailure: () => void
+  onAuthNeedsToken: (rememberedUser: User | null) => void
 ) => {
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
@@ -67,21 +93,31 @@ export const initAuth = (
         onAuthSuccess(user, cachedAccessToken);
       } else if (!isSigningIn) {
         cachedAccessToken = null;
-        onAuthFailure();
+        // Conservem l'usuari recordat perquè no calgui tornar-lo a triar mentre no tanqui sessió.
+        onAuthNeedsToken(user);
       }
     } else {
       cachedAccessToken = null;
-      onAuthFailure();
+      onAuthNeedsToken(null);
     }
   });
 };
 
-export const googleSignIn = async (): Promise<{
+export interface GoogleSignInOptions {
+  forceAccountSelect?: boolean;
+  forceConsent?: boolean;
+  loginHint?: string | null;
+}
+
+export const googleSignIn = async (
+  options?: GoogleSignInOptions
+): Promise<{
   user: User;
   accessToken: string;
 } | null> => {
   try {
     isSigningIn = true;
+    const provider = createGoogleProvider(options);
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {

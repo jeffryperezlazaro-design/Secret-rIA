@@ -244,10 +244,101 @@ const PASTEL_PALETTES: PastelStyle[] = [
   },
 ];
 
+const SUBJECT_NOISE_WORDS = new Set([
+  // Exàmens i avaluacions
+  'examen', 'examens', 'examenes', 'exam', 'exams', 'ex',
+  'parcial', 'parcials', 'parciales',
+  'final', 'finals', 'finales',
+  'prova', 'proves', 'prueba', 'pruebas',
+  'control', 'controls', 'test', 'quiz',
+  'avaluacio', 'evaluacion', 'continua',
+  'recuperacio', 'recuperacion', 'repesca',
+  'convocatoria', 'ordinaria', 'extraordinaria',
+  'oral', 'escrit', 'escrita', 'escrito', 'simulacre', 'simulacro',
+  'revisio', 'revision',
+  // Seminaris, classes, pràctiques i tutories
+  'seminari', 'seminaris', 'seminario', 'seminarios', 'sem',
+  'practica', 'practiques', 'practicas', 'prac', 'pr',
+  'laboratori', 'laboratorio', 'laboratoris', 'lab', 'labs',
+  'classe', 'classes', 'clase', 'clases',
+  'teoria', 'teorica', 'teoric', 'teo', 'magistral',
+  'taller', 'tallers', 'talleres', 'workshop',
+  'tutoria', 'tutories', 'tutorias', 'tut',
+  'sessio', 'sessions', 'sesion', 'sesiones',
+  'llico', 'leccion', 'conferencia', 'xerrada', 'charla',
+  'curs', 'curso', 'repas', 'repaso', 'dubtes', 'dudas',
+  'presentacio', 'presentacion', 'presentacions', 'defensa', 'exposicio', 'exposicion',
+  'debat', 'debate', 'cas', 'caso', 'problemes', 'problemas', 'exercicis', 'ejercicios',
+  'grup', 'grupo', 'subgrup', 'subgrupo', 'gr', 'online', 'presencial', 'hibrid', 'hibrida',
+  // Entregues i blocs
+  'entrega', 'entregar', 'lliurament', 'lliurar',
+  'deure', 'deures', 'deber', 'deberes',
+  'tasca', 'tasques', 'tarea', 'tareas',
+  'treball', 'treballs', 'trabajo', 'trabajos',
+  'projecte', 'proyecto', 'memoria', 'informe',
+  'pac', 'pec', 'pra', 'activitat', 'actividad', 'act',
+  'tema', 'unitat', 'unidad', 'modul', 'modulo', 'bloc', 'bloque',
+  'capitol', 'capitulo', 'part', 'parte', 'session',
+  // Preposicions, articles i conjuncions (català, castellà, anglès)
+  'de', 'del', 'dels', 'des',
+  'la', 'les', 'el', 'els', 'lo', 'los', 'las',
+  'un', 'una', 'uns', 'unes',
+  'en', 'a', 'al', 'als', 'per', 'para', 'por',
+  'amb', 'con', 'sobre', 'entre', 'sense', 'sin',
+  'i', 'y', 'o', 'u', 'of', 'the', 'and', 'for', 'to', 'in', 'on',
+  // Numerals romans habituals
+  'ii', 'iii', 'iv', 'vi', 'vii', 'viii',
+]);
+
+/**
+ * Extreu la clau normalitzada de l'assignatura perquè classe, seminari,
+ * pràctica i examen del mateix tema rebin sempre el mateix color.
+ */
+export function normalizeSubjectKey(title: string): string {
+  const base = title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’‘`]/g, "'");
+
+  // Eliminem ubicacions darrere de separadors típics ("| Aula 204", "@ Sala 3")
+  const withoutTrailingRoom = base.split(/\s*[|@]\s*/)[0] || base;
+
+  // Eliminem anotacions entre parèntesis/claudàtors si queda text fora
+  const withoutParens = withoutTrailingRoom
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ');
+  const working = withoutParens.trim().length > 0 ? withoutParens : withoutTrailingRoom;
+
+  // Eliminem expressions d'aula/grup abans de separar paraules
+  const cleaned = working
+    .replace(/\b(?:aula|sala|edifici|edificio|despatx|despacho|campus|grup|grupo|subgrup|subgrupo)\s+[a-z0-9.-]+/g, ' ')
+    .replace(/\b[dlsnm]'/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+  const tokens = cleaned
+    .split(/\s+/)
+    .filter((tok) => {
+      if (!tok) return false;
+      if (/^\d+[a-z]?$/.test(tok)) return false; // 1, 2, 1r, 2n, 3r, 4t, 1a...
+      if (/^[gtpum]\d+$/.test(tok)) return false; // G1, T2, P3, U1, M2...
+      if (SUBJECT_NOISE_WORDS.has(tok)) return false;
+      return true;
+    });
+
+  if (tokens.length > 0) {
+    return tokens.join(' ');
+  }
+
+  return cleaned || base.trim();
+}
+
 export function getPastelStyleForTitle(key: string): PastelStyle {
+  const normalized = normalizeSubjectKey(key);
   let hash = 0;
-  for (let i = 0; i < key.length; i += 1) {
-    hash = (hash * 31 + key.charCodeAt(i)) | 0;
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash = (hash * 31 + normalized.charCodeAt(i)) | 0;
   }
   const idx = Math.abs(hash) % PASTEL_PALETTES.length;
   return PASTEL_PALETTES[idx];

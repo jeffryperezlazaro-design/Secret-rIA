@@ -18,6 +18,7 @@ import {
   clearAccessToken,
   getAuthErrorMessage,
   googleSignIn,
+  GoogleSignInOptions,
   initAuth,
   logout,
 } from './services/auth';
@@ -276,8 +277,8 @@ export default function App() {
         setNeedsAuth(false);
         setIsCheckingAuth(false);
       },
-      () => {
-        setUser(null);
+      (rememberedUser) => {
+        setUser(rememberedUser);
         setAccessToken(null);
         setNeedsAuth(true);
         setIsCheckingAuth(false);
@@ -297,14 +298,19 @@ export default function App() {
     loadEvents(accessToken, calendars, selectedCalendarIds, visibleMonth, weekStart);
   }, [accessToken, needsAuth, calendars, selectedCalendarIds, visibleMonth, weekStart, loadEvents]);
 
-  const handleLogin = async () => {
+  const handleLogin = async (options?: GoogleSignInOptions) => {
     setIsLoggingIn(true);
     setAuthNotice(null);
     setCalendarError(null);
     setCalendarErrorLink(null);
     setNeedsWriteReauth(false);
     try {
-      const result = await googleSignIn();
+      const signInOptions: GoogleSignInOptions = options ?? (
+        user
+          ? { loginHint: user.email }
+          : { forceAccountSelect: true }
+      );
+      const result = await googleSignIn(signInOptions);
       if (result) {
         setUser(result.user);
         setAccessToken(result.accessToken);
@@ -488,7 +494,9 @@ export default function App() {
   if (needsAuth) {
     return (
       <SignedOutScreen
-        onSignIn={handleLogin}
+        onSignIn={() => void handleLogin()}
+        onSwitchAccount={() => void handleLogout()}
+        rememberedUser={user}
         isSigningIn={isLoggingIn}
         notice={authNotice}
         theme={theme}
@@ -560,7 +568,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={handleLogin}
+                onClick={() => void handleLogin({ forceConsent: true })}
                 className="min-h-[36px] px-3 rounded-lg bg-red-600 text-white text-xs font-medium hover:bg-red-700 cursor-pointer"
               >
                 Reconnecta
@@ -611,7 +619,7 @@ export default function App() {
               isRefreshing={isLoadingData}
               lastStatusText={lastStatusText}
               needsWriteReauth={needsWriteReauth}
-              onReconnectGoogle={handleLogin}
+              onReconnectGoogle={() => void handleLogin({ forceConsent: true })}
               onChangeMonth={handleChangeMonth}
               onSelectDate={handleSelectDate}
               onRefreshGoogle={handleRefresh}
