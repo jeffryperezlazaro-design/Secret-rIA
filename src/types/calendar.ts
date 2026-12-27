@@ -93,7 +93,7 @@ export interface PlannerParseResponse {
 
 export interface PendingReminderAction {
   id: string;
-  action: 'edit' | 'delete';
+  action: 'edit' | 'delete' | 'complete';
   reminderId: string;
   originalText: string;
   originalDueDate?: string;

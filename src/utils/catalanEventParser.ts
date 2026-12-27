@@ -1,5 +1,6 @@
 import { PlannerParseResponse } from '../types/calendar';
 import { addDays, formatLocalIsoDate } from './dateUtils';
+import { cleanConversationalTitle } from './catalanNlu';
 
 const WEEKDAYS_CA: Record<string, number> = {
   diumenge: 0,
@@ -236,7 +237,6 @@ function extractTimeRange(text: string): {
     const m2 = rangeMatch[4] ? parseInt(rangeMatch[4], 10) : 0;
 
     if (rawH1 >= 0 && rawH1 <= 23 && rawH2 >= 0 && rawH2 <= 23 && m1 < 60 && m2 < 60) {
-      // Avoid matching dates like 19/01 as time range
       const full = rangeMatch[0];
       const h1 = normalizeHour(rawH1, `${full} ${globalPeriod}`);
       let h2 = normalizeHour(rawH2, `${full} ${globalPeriod}`);
@@ -300,60 +300,55 @@ function extractLocation(text: string): { location: string; matched: string } {
   return { location: '', matched: '' };
 }
 
-function cleanEventTitle(raw: string, matchedParts: string[]): string {
-  let title = raw;
-  for (const part of matchedParts) {
-    if (!part) continue;
-    const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    title = title.replace(new RegExp(escaped, 'ig'), ' ');
-  }
-
-  // Remove common Catalan dictation lead-ins
-  title = title
-    .replace(/\b(tinc\s+(?:una|un)|he\s+d['’]anar\s+a|apunta['’]?m|posa['’]?m|afegeix(?:-me)?|crea(?:'m)?|recorda['’]?m\s+(?:que\s+tinc)?|tengo\s+(?:una|un)|apunta)\b/gi, ' ')
-    .replace(/\b(el|la|els|les|d['’]una?|de|fins|des\s+de|per|que|al|a)\s*$/gi, ' ')
-    .replace(/^\s*(el|la|els|les|de|d['’]una?|d['’]|un|una|que|per|al|a|i|fins|[,.:;\-–])\s*/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/^[,.:;\-–\s]+|[,.:;\-–\s]+$/g, '')
-    .trim();
-
-  if (!title) return 'Esdeveniment';
-  return title.charAt(0).toUpperCase() + title.slice(1);
+function looksLikeCalendarEvent(line: string, hasTime: boolean, hasLocation: boolean): boolean {
+  if (hasTime || hasLocation) return true;
+  const lower = line.toLowerCase();
+  const explicitEventKeywords = [
+    'examen', 'parcial', 'prova', 'classe', 'seminari', 'tutoria',
+    'reunió', 'reunio', 'cita', 'metge', 'doctor', 'dentista', 'fisio',
+    'dinar', 'sopar', 'esmorzar', 'concert', 'cinema', 'festa',
+    'aniversari', 'vol', 'tren', 'entrevista',
+  ];
+  return explicitEventKeywords.some((kw) => lower.includes(kw));
 }
 
-function looksLikeTask(line: string, hasTime: boolean): boolean {
-  const lower = line.toLowerCase();
-  const taskKeywords = [
-    'deure',
-    'deures',
-    'tasca',
-    'tasques',
-    'entrega',
-    'entregar',
-    'recordatori',
-    'recorda',
-    'estudiar',
-    'repassar',
-    'preparar',
-    'pac ',
-    'pràctica',
-    'practica',
-    'fer ',
-    'llegir',
-    'idea:',
-    'pendents',
-    'campus virtual',
-    'moodle',
-  ];
+function looksLikeTask(line: string, hasTime: boolean, hasLocation: boolean): boolean {
   if (hasTime) return false;
-  return taskKeywords.some((kw) => lower.includes(kw));
+  const lower = line.toLowerCase();
+
+  // Si és explícitament una cita/esdeveniment de calendari, el mantenim com a esdeveniment
+  const explicitTaskKeywords = [
+    'deure', 'deures', 'tasca', 'tasques', 'entrega', 'entregar',
+    'lliurar', 'lliurament', 'recordatori', 'recorda', 'apunta', 'anota',
+    'estudiar', 'repassar', 'preparar', 'pac ', 'pràctica', 'practica',
+    'llegir', 'comprar', 'pagar', 'trucar', 'enviar', 'netejar',
+    'idea:', 'pendents', 'campus virtual', 'moodle',
+    'vull ', 'voldria ', 'haig de ', 'he de ', 'he d\'', 'he d’', 'necessito ',
+    'quiero ', 'tengo que ', 'necesito ', 'no m\'oblid', 'no se me olvid',
+  ];
+  if (explicitTaskKeywords.some((kw) => lower.includes(kw))) {
+    return true;
+  }
+
+  return !looksLikeCalendarEvent(line, hasTime, hasLocation);
 }
 
 function guessTaskCategory(line: string): 'deure' | 'recordatori' | 'idea' | 'estudi' {
   const lower = line.toLowerCase();
-  if (lower.includes('estudi') || lower.includes('repass') || lower.includes('llegir')) return 'estudi';
+  if (lower.includes('estudi') || lower.includes('repass') || lower.includes('llegir') || lower.includes('apunts')) {
+    return 'estudi';
+  }
   if (lower.includes('idea')) return 'idea';
-  if (lower.includes('deure') || lower.includes('tasca') || lower.includes('entrega') || lower.includes('pac') || lower.includes('pràctica') || lower.includes('practica')) {
+  if (
+    lower.includes('deure') ||
+    lower.includes('tasca') ||
+    lower.includes('entrega') ||
+    lower.includes('lliura') ||
+    lower.includes('pac') ||
+    lower.includes('pràctica') ||
+    lower.includes('practica') ||
+    lower.includes('treball')
+  ) {
     return 'deure';
   }
   return 'recordatori';
@@ -361,7 +356,8 @@ function guessTaskCategory(line: string): 'deure' | 'recordatori' | 'idea' | 'es
 
 /**
  * Intèrpret local gratuït en català (sense servidor ni API de pagament).
- * Transforma dictats o text lliure en esdeveniments de Google Calendar i deures pendents.
+ * Transforma dictats o text lliure en esdeveniments curts de Google Calendar
+ * i recordatoris nets.
  */
 export function parseCatalanPlannerInput(
   rawText: string,
@@ -381,25 +377,28 @@ export function parseCatalanPlannerInput(
     const locInfo = extractLocation(line);
 
     const hasTime = Boolean(timeInfo.startTime);
+    const hasLocation = Boolean(locInfo.location);
     const targetDate = dateInfo.date ?? referenceDate;
-    const isTask = looksLikeTask(line, hasTime) || (lines.length >= 2 && !hasTime && !dateInfo.date);
+    const isTask =
+      looksLikeTask(line, hasTime, hasLocation) ||
+      (lines.length >= 2 && !hasTime && !dateInfo.date);
+
+    const partsToStrip = [
+      dateInfo.matchedText,
+      ...timeInfo.matchedTexts,
+      locInfo.matched,
+    ];
+    const cleanTitle = cleanConversationalTitle(line, partsToStrip);
 
     if (isTask) {
-      const cleaned = cleanEventTitle(line, [dateInfo.matchedText]);
       tasks.push({
-        text: cleaned || line,
+        text: cleanTitle,
         category: guessTaskCategory(line),
         dueDate: dateInfo.date ? formatLocalIsoDate(dateInfo.date) : '',
       });
     } else {
-      const partsToStrip = [
-        dateInfo.matchedText,
-        ...timeInfo.matchedTexts,
-        locInfo.matched,
-      ];
-      const title = cleanEventTitle(line, partsToStrip);
       events.push({
-        title,
+        title: cleanTitle,
         date: formatLocalIsoDate(targetDate),
         startTime: timeInfo.startTime,
         endTime: timeInfo.endTime,
@@ -410,9 +409,9 @@ export function parseCatalanPlannerInput(
     }
   }
 
-  let reply = 'No he detectat cap esdeveniment ni deure clar. Prova de posar el dia i l’hora.';
+  let reply = 'No he detectat cap esdeveniment ni recordatori clar. Prova de posar el dia o l’hora.';
   if (events.length > 0 && tasks.length > 0) {
-    reply = `He preparat ${events.length} esdeveniment(s) i ${tasks.length} deure(s). Revisa’ls i confirma abans de desar.`;
+    reply = `He preparat ${events.length} esdeveniment(s) i ${tasks.length} recordatori(s). Revisa’ls i confirma abans de desar.`;
   } else if (events.length > 0) {
     reply =
       events.length === 1
@@ -421,8 +420,8 @@ export function parseCatalanPlannerInput(
   } else if (tasks.length > 0) {
     reply =
       tasks.length === 1
-        ? `He detectat el deure «${tasks[0].text}». Afegeix-lo a la teva llista quan vulguis.`
-        : `He detectat ${tasks.length} deures pendents. Confirma per afegir-los a la llista.`;
+        ? `He preparat el recordatori «${tasks[0].text}»${tasks[0].dueDate ? ` per al ${tasks[0].dueDate}` : ''}.`
+        : `He preparat ${tasks.length} recordatoris. Confirma per afegir-los a la llista.`;
   }
 
   return {
@@ -432,3 +431,4 @@ export function parseCatalanPlannerInput(
     tasks,
   };
 }
+

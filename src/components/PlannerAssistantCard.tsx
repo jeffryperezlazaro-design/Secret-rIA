@@ -114,6 +114,7 @@ export function PlannerAssistantCard({
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const latestTranscriptRef = useRef('');
+  const lastReminderIdRef = useRef<string | null>(null);
 
   const defaultCalendarId =
     writableCalendars.find((c) => c.primary)?.id || writableCalendars[0]?.id || '';
@@ -149,19 +150,35 @@ export function PlannerAssistantCard({
       isVoice,
     };
 
-    // Primer comprovem si és una ordre per editar o eliminar un recordatori existent
-    const reminderCmd = parseReminderCommand(trimmed, reminders, new Date());
+    // Primer comprovem si és una ordre per eliminar, editar, moure o completar un recordatori existent
+    const reminderCmd = parseReminderCommand(trimmed, reminders, new Date(), {
+      lastReminderId: lastReminderIdRef.current,
+    });
     if (reminderCmd) {
-      const assistantTurn: ChatTurn = {
-        id: makeId('ast'),
-        role: 'assistant',
-        text: reminderCmd.reply,
-        timestamp: new Date(),
-        pendingReminderActions: [reminderCmd.action],
-      };
-      setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
-      setInputText('');
-      setLocalStatus('Revisa i confirma el canvi al recordatori.');
+      if (reminderCmd.kind === 'action') {
+        lastReminderIdRef.current = reminderCmd.action.reminderId;
+        const assistantTurn: ChatTurn = {
+          id: makeId('ast'),
+          role: 'assistant',
+          text: reminderCmd.reply,
+          timestamp: new Date(),
+          pendingReminderActions: [reminderCmd.action],
+        };
+        setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
+        setInputText('');
+        setLocalStatus('Revisa i confirma el canvi al recordatori.');
+      } else {
+        // MAI no creem un recordatori nou quan l'ordre no ha trobat coincidència
+        const assistantTurn: ChatTurn = {
+          id: makeId('ast'),
+          role: 'assistant',
+          text: reminderCmd.reply,
+          timestamp: new Date(),
+        };
+        setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
+        setInputText('');
+        setLocalStatus(null);
+      }
       return;
     }
 
@@ -406,7 +423,14 @@ export function PlannerAssistantCard({
   const handleConfirmReminderAction = (turnId: string, act: PendingReminderAction) => {
     if (act.action === 'delete') {
       onDeleteReminder(act.reminderId);
+      if (lastReminderIdRef.current === act.reminderId) {
+        lastReminderIdRef.current = null;
+      }
       setLocalStatus(`Eliminat «${act.originalText}».`);
+    } else if (act.action === 'complete') {
+      onUpdateReminder(act.reminderId, { completed: true });
+      lastReminderIdRef.current = act.reminderId;
+      setLocalStatus(`Marcat «${act.originalText}» com a fet.`);
     } else {
       const nextText = act.newText.trim();
       if (!nextText) return;
@@ -414,6 +438,7 @@ export function PlannerAssistantCard({
         text: nextText,
         dueDate: act.newDueDate || undefined,
       });
+      lastReminderIdRef.current = act.reminderId;
       setLocalStatus(`Actualitzat «${nextText}».`);
     }
 
@@ -759,6 +784,8 @@ export function PlannerAssistantCard({
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-upf-700 dark:text-upf-400">
                           {act.action === 'delete' ? (
                             <Trash2 className="w-3.5 h-3.5" />
+                          ) : act.action === 'complete' ? (
+                            <Check className="w-3.5 h-3.5" />
                           ) : (
                             <Pencil className="w-3.5 h-3.5" />
                           )}
@@ -766,9 +793,13 @@ export function PlannerAssistantCard({
                             {act.saved
                               ? act.action === 'delete'
                                 ? 'Recordatori eliminat'
+                                : act.action === 'complete'
+                                ? 'Marcat com a fet'
                                 : 'Recordatori actualitzat'
                               : act.action === 'delete'
                               ? 'Elimina recordatori'
+                              : act.action === 'complete'
+                              ? 'Marca com a fet'
                               : 'Edita recordatori'}
                           </span>
                         </span>
@@ -784,7 +815,7 @@ export function PlannerAssistantCard({
                         )}
                       </div>
 
-                      {act.action === 'delete' ? (
+                      {act.action === 'delete' || act.action === 'complete' ? (
                         <div className="text-sm text-[#1F242B] dark:text-slate-100">
                           <p className="font-medium">{act.originalText}</p>
                           {act.originalDueDate && (
@@ -851,6 +882,8 @@ export function PlannerAssistantCard({
                             className={`min-h-[36px] px-3.5 rounded-lg text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                               act.action === 'delete'
                                 ? 'bg-red-700 hover:bg-red-800'
+                                : act.action === 'complete'
+                                ? 'bg-emerald-700 hover:bg-emerald-800'
                                 : 'bg-upf-600 hover:bg-upf-700'
                             }`}
                           >
@@ -860,7 +893,11 @@ export function PlannerAssistantCard({
                               <Check className="w-3.5 h-3.5" />
                             )}
                             <span>
-                              {act.action === 'delete' ? 'Confirma eliminació' : 'Confirma canvi'}
+                              {act.action === 'delete'
+                                ? 'Confirma eliminació'
+                                : act.action === 'complete'
+                                ? 'Marca com a fet'
+                                : 'Confirma canvi'}
                             </span>
                           </button>
                           <button
@@ -1024,7 +1061,7 @@ export function PlannerAssistantCard({
                             onClick={() => handleConfirmTask(turn.id, task)}
                             className="min-h-[34px] px-3 rounded-lg bg-[#1F242B] dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium cursor-pointer"
                           >
-                            Afegeix a deures
+                            {task.category === 'recordatori' ? 'Afegeix recordatori' : 'Afegeix a deures'}
                           </button>
                           <button
                             type="button"
