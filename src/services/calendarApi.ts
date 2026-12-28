@@ -313,6 +313,39 @@ export async function createCalendarEvent(
   );
 }
 
+/**
+ * Extreu l'identificador real de Google Calendar a partir de l'ID intern (`calendarId::eventId`).
+ */
+export function extractGoogleEventId(event: Pick<CalendarEvent, 'id' | 'calendarId'>): string {
+  const prefix = `${event.calendarId}::`;
+  return event.id.startsWith(prefix) ? event.id.slice(prefix.length) : event.id;
+}
+
+/**
+ * Elimina un esdeveniment existent de Google Calendar.
+ * Si Google respon 404/410 (ja eliminat), ho tractem com a resolt sense error.
+ */
+export async function deleteCalendarEvent(
+  accessToken: string,
+  calendarId: string,
+  eventId: string
+): Promise<void> {
+  const encodedCalendarId = encodeURIComponent(calendarId);
+  const encodedEventId = encodeURIComponent(eventId);
+  try {
+    await fetchJson<void>(
+      `${API_BASE}/calendars/${encodedCalendarId}/events/${encodedEventId}`,
+      accessToken,
+      { method: 'DELETE' }
+    );
+  } catch (err) {
+    if (err instanceof CalendarApiError && (err.status === 404 || err.status === 410)) {
+      return;
+    }
+    throw err;
+  }
+}
+
 export interface DailyDigestSyncResult {
   created: number;
   updated: number;

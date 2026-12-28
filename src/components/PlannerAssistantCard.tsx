@@ -11,10 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CalendarEvent,
   CalendarItem,
   ChatTurn,
   ParsedEventDraft,
   ParsedTaskDraft,
+  PendingCalendarEventAction,
   PendingReminderAction,
   ReminderCategory,
   ReminderItem,
@@ -27,12 +29,15 @@ import { formatTime } from '../utils/dateUtils';
 
 interface PlannerAssistantCardProps {
   writableCalendars: CalendarItem[];
+  events: CalendarEvent[];
   reminders: ReminderItem[];
   onRefreshGoogle: () => void;
   isRefreshing: boolean;
   lastStatusText: string;
   onSaveEventToGoogle: (draft: ParsedEventDraft) => Promise<void>;
+  onDeleteEventFromGoogle: (event: CalendarEvent) => Promise<void>;
   onSaveTaskLocal: (draft: ParsedTaskDraft) => void;
+  onRestoreReminder: (item: ReminderItem) => void;
   onUpdateReminder: (
     id: string,
     patch: Partial<Pick<ReminderItem, 'text' | 'dueDate' | 'category' | 'scope' | 'completed'>>
@@ -85,12 +90,15 @@ function normalizeCategory(raw: string): ReminderCategory {
 
 export function PlannerAssistantCard({
   writableCalendars,
+  events,
   reminders,
   onRefreshGoogle,
   isRefreshing,
   lastStatusText,
   onSaveEventToGoogle,
+  onDeleteEventFromGoogle,
   onSaveTaskLocal,
+  onRestoreReminder,
   onUpdateReminder,
   onDeleteReminder,
   timeZone,
@@ -115,6 +123,12 @@ export function PlannerAssistantCard({
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const latestTranscriptRef = useRef('');
   const lastReminderIdRef = useRef<string | null>(null);
+  const lastEventIdRef = useRef<string | null>(null);
+
+  const writableCalendarIds = useMemo(
+    () => new Set(writableCalendars.map((c) => c.id)),
+    [writableCalendars]
+  );
 
   const defaultCalendarId =
     writableCalendars.find((c) => c.primary)?.id || writableCalendars[0]?.id || '';
@@ -150,35 +164,93 @@ export function PlannerAssistantCard({
       isVoice,
     };
 
-    // Primer comprovem si és una ordre per eliminar, editar, moure o completar un recordatori existent
+    // Primer comprovem si és una ordre sobre un recordatori local o un esdeveniment de l'Agenda
     const reminderCmd = parseReminderCommand(trimmed, reminders, new Date(), {
       lastReminderId: lastReminderIdRef.current,
+      lastEventId: lastEventIdRef.current,
+      events,
+      writableCalendarIds,
+      timeZone,
     });
     if (reminderCmd) {
       if (reminderCmd.kind === 'action') {
-        lastReminderIdRef.current = reminderCmd.action.reminderId;
+        const act = reminderCmd.action;
+
+        // Els recordatoris locals d'eliminar i marcar com a fet s'apliquen a l'instant (amb opció «Desfés»)
+        if (act.action === 'delete') {
+          onDeleteReminder(act.reminderId);
+          if (lastReminderIdRef.current === act.reminderId) {
+            lastReminderIdRef.current = null;
+          }
+          const assistantTurn: ChatTurn = {
+            id: makeId('ast'),
+            role: 'assistant',
+            text: reminderCmd.reply,
+            timestamp: new Date(),
+            pendingReminderActions: [{ ...act, saved: true }],
+          };
+          setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
+          setInputText('');
+          setLocalStatus(`Eliminat «${act.originalText}».`);
+          return;
+        }
+
+        if (act.action === 'complete') {
+          onUpdateReminder(act.reminderId, { completed: true });
+          lastReminderIdRef.current = act.reminderId;
+          const assistantTurn: ChatTurn = {
+            id: makeId('ast'),
+            role: 'assistant',
+            text: reminderCmd.reply,
+            timestamp: new Date(),
+            pendingReminderActions: [{ ...act, saved: true }],
+          };
+          setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
+          setInputText('');
+          setLocalStatus(`Marcat «${act.originalText}» com a fet.`);
+          return;
+        }
+
+        // Edició de títol o data: mostrem targeta editable per confirmar
+        lastReminderIdRef.current = act.reminderId;
         const assistantTurn: ChatTurn = {
           id: makeId('ast'),
           role: 'assistant',
           text: reminderCmd.reply,
           timestamp: new Date(),
-          pendingReminderActions: [reminderCmd.action],
+          pendingReminderActions: [act],
         };
         setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
         setInputText('');
         setLocalStatus('Revisa i confirma el canvi al recordatori.');
-      } else {
-        // MAI no creem un recordatori nou quan l'ordre no ha trobat coincidència
+        return;
+      }
+
+      if (reminderCmd.kind === 'event_action') {
+        lastEventIdRef.current = reminderCmd.eventAction.eventId;
         const assistantTurn: ChatTurn = {
           id: makeId('ast'),
           role: 'assistant',
           text: reminderCmd.reply,
           timestamp: new Date(),
+          pendingEventActions: [reminderCmd.eventAction],
         };
         setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
         setInputText('');
-        setLocalStatus(null);
+        setLocalStatus('Confirma per eliminar-lo de Google Calendar.');
+        return;
       }
+
+      // MAI no creem un recordatori nou quan l'ordre no ha trobat coincidència
+      const assistantTurn: ChatTurn = {
+        id: makeId('ast'),
+        role: 'assistant',
+        text: reminderCmd.reply,
+        timestamp: new Date(),
+      };
+      setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
+      setInputText('');
+      setLocalStatus(null);
       return;
     }
 
@@ -450,6 +522,82 @@ export function PlannerAssistantCard({
               ...turn,
               pendingReminderActions: turn.pendingReminderActions?.map((item) =>
                 item.id === act.id ? { ...item, saved: true } : item
+              ),
+            }
+      )
+    );
+  };
+
+  const handleUndoReminderAction = (turnId: string, act: PendingReminderAction) => {
+    if (act.action === 'delete' && act.deletedSnapshot) {
+      onRestoreReminder(act.deletedSnapshot);
+      lastReminderIdRef.current = act.deletedSnapshot.id;
+      setLocalStatus(`Recuperat «${act.originalText}».`);
+    } else if (act.action === 'complete') {
+      onUpdateReminder(act.reminderId, { completed: act.previousCompleted ?? false });
+      setLocalStatus(`«${act.originalText}» tornat a pendent.`);
+    }
+
+    setTurns((prev) =>
+      prev.map((turn) =>
+        turn.id !== turnId
+          ? turn
+          : {
+              ...turn,
+              pendingReminderActions: turn.pendingReminderActions?.map((item) =>
+                item.id === act.id ? { ...item, undone: true } : item
+              ),
+            }
+      )
+    );
+  };
+
+  const handleConfirmEventAction = async (turnId: string, evAct: PendingCalendarEventAction) => {
+    const targetEvent = events.find((ev) => ev.id === evAct.eventId);
+    if (!targetEvent) {
+      setErrorMsg('Aquest esdeveniment ja no és a la llista.');
+      return;
+    }
+    setSavingDraftId(evAct.id);
+    setErrorMsg(null);
+    try {
+      await onDeleteEventFromGoogle(targetEvent);
+      if (lastEventIdRef.current === evAct.eventId) {
+        lastEventIdRef.current = null;
+      }
+      setTurns((prev) =>
+        prev.map((turn) =>
+          turn.id !== turnId
+            ? turn
+            : {
+                ...turn,
+                pendingEventActions: turn.pendingEventActions?.map((item) =>
+                  item.id === evAct.id ? { ...item, saved: true } : item
+                ),
+              }
+        )
+      );
+      setLocalStatus(`Eliminat «${evAct.title}» de Google Calendar.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "No s'ha pogut eliminar l'esdeveniment de Google Calendar."
+      );
+    } finally {
+      setSavingDraftId(null);
+    }
+  };
+
+  const handleDiscardEventAction = (turnId: string, actionId: string) => {
+    setTurns((prev) =>
+      prev.map((turn) =>
+        turn.id !== turnId
+          ? turn
+          : {
+              ...turn,
+              pendingEventActions: turn.pendingEventActions?.filter(
+                (item) => item.id !== actionId
               ),
             }
       )
@@ -869,9 +1017,28 @@ export function PlannerAssistantCard({
                       )}
 
                       {act.saved ? (
-                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Aplicat</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>
+                              {act.undone
+                                ? 'Desfet'
+                                : act.action === 'delete'
+                                ? 'Eliminat'
+                                : act.action === 'complete'
+                                ? 'Marcat com a fet'
+                                : 'Aplicat'}
+                            </span>
+                          </div>
+                          {!act.undone && (act.action === 'delete' || act.action === 'complete') && (
+                            <button
+                              type="button"
+                              onClick={() => handleUndoReminderAction(turn.id, act)}
+                              className="text-xs font-medium text-upf-600 dark:text-upf-400 hover:underline cursor-pointer"
+                            >
+                              Desfés
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <div className="flex items-center gap-2">
@@ -903,6 +1070,70 @@ export function PlannerAssistantCard({
                           <button
                             type="button"
                             onClick={() => handleDiscardReminderAction(turn.id, act.id)}
+                            className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            Cancel·la
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  {/* Confirmació per eliminar un esdeveniment de Google Calendar */}
+                  {turn.pendingEventActions?.map((evAct) => (
+                    <div
+                      key={evAct.id}
+                      className="rounded-lg border border-[#DDE1E6] dark:border-[#323844] bg-white dark:bg-[#121519] p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-upf-700 dark:text-upf-400">
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>
+                            {evAct.saved
+                              ? 'Eliminat de Google Calendar'
+                              : 'Elimina de Google Calendar'}
+                          </span>
+                        </span>
+                        {!evAct.saved && (
+                          <button
+                            type="button"
+                            onClick={() => handleDiscardEventAction(turn.id, evAct.id)}
+                            aria-label="Cancel·la eliminació"
+                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="text-sm text-[#1F242B] dark:text-slate-100">
+                        <p className="font-medium">{evAct.title}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                          {evAct.dateLabel} · {evAct.calendarName}
+                        </p>
+                      </div>
+
+                      {evAct.saved ? (
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Eliminat</span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={savingDraftId === evAct.id}
+                            onClick={() => void handleConfirmEventAction(turn.id, evAct)}
+                            className="min-h-[36px] px-3.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>
+                              {savingDraftId === evAct.id ? 'Eliminant…' : 'Confirma eliminació'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDiscardEventAction(turn.id, evAct.id)}
                             className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                           >
                             Cancel·la

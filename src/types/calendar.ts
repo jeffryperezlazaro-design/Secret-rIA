@@ -100,6 +100,21 @@ export interface PendingReminderAction {
   newText: string;
   newDueDate: string;
   saved?: boolean;
+  undone?: boolean;
+  deletedSnapshot?: ReminderItem;
+  previousCompleted?: boolean;
+}
+
+export interface PendingCalendarEventAction {
+  id: string;
+  action: 'delete';
+  eventId: string;
+  calendarId: string;
+  calendarName: string;
+  title: string;
+  dateLabel: string;
+  isWritable: boolean;
+  saved?: boolean;
 }
 
 export interface ChatTurn {
@@ -110,6 +125,7 @@ export interface ChatTurn {
   pendingEvents?: ParsedEventDraft[];
   pendingTasks?: ParsedTaskDraft[];
   pendingReminderActions?: PendingReminderAction[];
+  pendingEventActions?: PendingCalendarEventAction[];
   isVoice?: boolean;
 }
 

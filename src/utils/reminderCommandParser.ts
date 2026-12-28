@@ -1,13 +1,24 @@
-import { PendingReminderAction, ReminderItem } from '../types/calendar';
-import { addDays, formatLocalIsoDate, startOfDay } from './dateUtils';
+import {
+  CalendarEvent,
+  PendingCalendarEventAction,
+  PendingReminderAction,
+  ReminderItem,
+} from '../types/calendar';
+import { addDays, formatEventTimeRange, formatLocalIsoDate, startOfDay } from './dateUtils';
 import { scoreReminderMatch, stripAccents } from './catalanNlu';
+import { isClassEvent } from './universityMatcher';
 
 export type ReminderCommandResult =
   | { kind: 'action'; reply: string; action: PendingReminderAction }
+  | { kind: 'event_action'; reply: string; eventAction: PendingCalendarEventAction }
   | { kind: 'unmatched'; reply: string };
 
 export interface CommandContext {
   lastReminderId?: string | null;
+  lastEventId?: string | null;
+  events?: CalendarEvent[];
+  writableCalendarIds?: Set<string>;
+  timeZone?: string;
 }
 
 const WEEKDAY_MAP: Record<string, number> = {
@@ -52,8 +63,8 @@ const MONTH_MAP: Record<string, number> = {
   diciembre: 11,
 };
 
-function makeActionId(): string {
-  return `ract-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+function makeActionId(prefix = 'ract'): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 function resolveCatalanDate(rawDate: string, now: Date): string | null {
@@ -117,66 +128,37 @@ function resolveCatalanDate(rawDate: string, now: Date): string | null {
   return null;
 }
 
+function extractTrailingDateHint(
+  query: string,
+  now: Date
+): { cleanedQuery: string; dateIso: string | null } {
+  const norm = stripAccents(query);
+  const match = norm.match(
+    /\s+(?:de|d'|del|per\s+a|per\s+al|a|al|el)\s+(avui|dema passat|dema|hoy|manana|dilluns|dimarts|dimecres|dijous|divendres|dissabte|diumenge|lunes|martes|miercoles|jueves|viernes|sabado|domingo)$/
+  );
+  if (!match || match.index === undefined) {
+    return { cleanedQuery: query, dateIso: null };
+  }
+  const dateIso = resolveCatalanDate(match[1], now);
+  if (!dateIso) {
+    return { cleanedQuery: query, dateIso: null };
+  }
+  const trimmed = query.slice(0, match.index).trim();
+  return { cleanedQuery: trimmed || query, dateIso };
+}
+
 function isContextualReference(rawQuery: string): boolean {
   const norm = stripAccents(rawQuery)
     .replace(/[.,:;!?'"«»“”]+/g, '')
     .trim();
-  return /^(?:aixo|allo|ho|lo|el|la|l'ultim|l'ultima|ultim|ultima|el darrer|la darrera|darrer|aquest|aquesta|aquest recordatori|el mateix|la mateixa|eso|esto|el ultimo|la ultima|lo ultimo)$/.test(
+  return /^(?:aixo|allo|ho|lo|el|la|l'ultim|l'ultima|ultim|ultima|el darrer|la darrera|darrer|aquest|aquesta|aquest recordatori|aquesta activitat|aquest esdeveniment|el mateix|la mateixa|eso|esto|el ultimo|la ultima|lo ultimo)$/.test(
     norm
   );
 }
 
-function findMatchingReminder(
-  query: string,
-  reminders: ReminderItem[],
-  now: Date,
-  context?: CommandContext
-): ReminderItem | null {
-  if (reminders.length === 0) return null;
-
-  // Referències contextuals ("elimina'l", "esborra l'últim", "mou-ho a divendres")
-  if (isContextualReference(query)) {
-    if (context?.lastReminderId) {
-      const fromContext = reminders.find((r) => r.id === context.lastReminderId);
-      if (fromContext) return fromContext;
-    }
-    const sorted = [...reminders].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-    return sorted.find((r) => !r.completed) || sorted[0] || null;
-  }
-
-  // Referències per data ("el de demà", "el recordatori de divendres", "el d'avui")
-  const dateRefMatch = stripAccents(query).match(
-    /(?:^|\b)(?:el|la|els|les)?\s*(?:recordatori|deure|tasca|cosa)?\s*(?:de|d'|per a|per al)\s+(avui|dema passat|dema|hoy|manana|dilluns|dimarts|dimecres|dijous|divendres|dissabte|diumenge)$/
-  );
-  if (dateRefMatch) {
-    const iso = resolveCatalanDate(dateRefMatch[1], now);
-    if (iso) {
-      const byDate = reminders.filter((r) => r.dueDate === iso);
-      if (byDate.length > 0) {
-        return byDate.find((r) => !r.completed) || byDate[0];
-      }
-    }
-  }
-
-  // Cerca intel·ligent: exacte + subcadena + sinònims + arrels + tolerància a faltes
-  let best: ReminderItem | null = null;
-  let bestScore = 0;
-
-  for (const rem of reminders) {
-    let score = scoreReminderMatch(query, rem.text);
-    // Petit bonus per als pendents en cas d'empat
-    if (score > 0 && !rem.completed) {
-      score += 4;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = rem;
-    }
-  }
-
-  return bestScore >= 32 ? best : null;
+function formatEventDateLabel(event: CalendarEvent, timeZone?: string): string {
+  const iso = formatLocalIsoDate(event.start);
+  return `${iso} · ${formatEventTimeRange(event, timeZone)}`;
 }
 
 /**
@@ -197,22 +179,232 @@ function stripPolitePrefix(input: string): string {
     .trim();
 }
 
+/**
+ * Neteja repetidament articles, preposicions (incloent d'/l' sense espai) i substantius genèrics.
+ * Ex.: "el recordatori d'anar a la piscina" -> "piscina"
+ */
 function cleanTargetQuery(raw: string): string {
-  return raw
+  let clean = raw
     .trim()
-    .replace(/^(?:el\s+recordatori|la\s+nota|el\s+deure|la\s+tasca|el\s+recordatorio|la\s+tarea|el\s+de|la\s+de|del|de|d['’]|el|la|els|les|l['’])\s+/i, '')
     .replace(/^["'«»“”]|["'«»“”]$/g, '')
     .replace(/[.!?]+$/, '')
     .trim();
+
+  const patterns: RegExp[] = [
+    /^(?:el|la|els|les|un|una|aquest|aquesta|el\s+meu|la\s+meva|mi)\s+(?:recordatori|recordatorio|activitat|actividad|esdeveniment|evento|tasca|tarea|deure|deures|nota|cosa|cita|plan|tema)\s+/i,
+    /^(?:de\s+l['’]|a\s+l['’]|d['’]|l['’])\s*/i,
+    /^(?:de\s+la|del|dels|de|a\s+la|al|als|a|el|la|els|les)\s+/i,
+    /^(?:anar|ir|passar|assistir|acudir)\s+(?:a\s+l['’]\s*|(?:a\s+la|al|a|en)\s+)/i,
+    /^(?:que\s+he\s+de|que\s+tinc\s+que|que\s+tinc|tinc|he\s+de|haig\s+de|tengo\s+que)\s+/i,
+  ];
+
+  let prev = '';
+  let passes = 0;
+  while (clean !== prev && passes < 6) {
+    prev = clean;
+    passes += 1;
+    for (const pat of patterns) {
+      const next = clean.replace(pat, '').trim();
+      if (next.length >= 2) {
+        clean = next;
+      }
+    }
+  }
+
+  return clean
+    .replace(/^["'«»“”.,:;\s]+|["'«»“”.,:;\s]+$/g, '')
+    .trim();
+}
+
+function detectExplicitTargetHint(rawTarget: string): 'reminder' | 'event' | null {
+  const norm = stripAccents(rawTarget);
+  if (/\b(?:esdeveniment|evento|cita|calendari|calendario)\b/.test(norm)) {
+    return 'event';
+  }
+  if (/\b(?:recordatori|recordatorio|deure|deures|tasca|tarea|nota)\b/.test(norm)) {
+    return 'reminder';
+  }
+  return null;
+}
+
+function buildReminderMatchScore(
+  query: string,
+  rem: ReminderItem,
+  dateHintIso: string | null,
+  preferPending: boolean
+): number {
+  let score = scoreReminderMatch(query, rem.text);
+  if (score <= 0) return 0;
+  // Bonus base pels recordatoris locals perquè no perdin empats davant d'esdeveniments repetits
+  score += 6;
+  if (preferPending && !rem.completed) score += 6;
+  if (!preferPending && !rem.completed) score += 3;
+  if (dateHintIso && rem.dueDate === dateHintIso) score += 12;
+  return score;
+}
+
+function buildEventMatchScore(
+  query: string,
+  ev: CalendarEvent,
+  dateHintIso: string | null,
+  writableIds: Set<string> | undefined,
+  nowMs: number
+): number {
+  let score = scoreReminderMatch(query, ev.title);
+  if (score <= 0 && ev.location) {
+    score = Math.round(scoreReminderMatch(query, ev.location) * 0.65);
+  }
+  if (score <= 0) return 0;
+  const isWritable = writableIds ? writableIds.has(ev.calendarId) : true;
+  if (isWritable) score += 4;
+  if (dateHintIso && formatLocalIsoDate(ev.start) === dateHintIso) score += 12;
+  // Lleugera preferència pels propers/actuals en cas d'esdeveniments repetits
+  if (ev.end.getTime() >= nowMs - 1000 * 60 * 60 * 6) score += 3;
+  return score;
+}
+
+type UnifiedMatch =
+  | { kind: 'reminder'; item: ReminderItem; score: number }
+  | { kind: 'event'; item: CalendarEvent; score: number };
+
+function findBestUnifiedMatch(
+  rawTarget: string,
+  reminders: ReminderItem[],
+  now: Date,
+  context: CommandContext | undefined,
+  options: { preferPending: boolean; includeEvents: boolean }
+): UnifiedMatch | null {
+  const targetHint = detectExplicitTargetHint(rawTarget);
+  const { cleanedQuery: withoutDate, dateIso: dateHintIso } = extractTrailingDateHint(
+    rawTarget,
+    now
+  );
+  const cleanedQuery = cleanTargetQuery(withoutDate) || cleanTargetQuery(rawTarget) || rawTarget;
+  const nonClassEvents = options.includeEvents
+    ? (context?.events ?? []).filter((ev) => !isClassEvent(ev))
+    : [];
+
+  // 1. Referències contextuals ("elimina'l", "esborra l'últim", "ja l'he fet")
+  if (isContextualReference(cleanedQuery)) {
+    if (context?.lastReminderId) {
+      const fromCtx = reminders.find((r) => r.id === context.lastReminderId);
+      if (fromCtx && (!options.preferPending || !fromCtx.completed)) {
+        return { kind: 'reminder', item: fromCtx, score: 100 };
+      }
+    }
+    if (context?.lastEventId && options.includeEvents) {
+      const evCtx = nonClassEvents.find((ev) => ev.id === context.lastEventId);
+      if (evCtx) return { kind: 'event', item: evCtx, score: 95 };
+    }
+    const sortedRem = [...reminders].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const chosenRem = options.preferPending
+      ? sortedRem.find((r) => !r.completed) || sortedRem[0]
+      : sortedRem[0];
+    if (chosenRem) return { kind: 'reminder', item: chosenRem, score: 90 };
+    if (nonClassEvents.length > 0) {
+      const upcoming = nonClassEvents.find((ev) => ev.end.getTime() >= now.getTime());
+      return { kind: 'event', item: upcoming || nonClassEvents[0], score: 85 };
+    }
+    return null;
+  }
+
+  // 2. Referència només per data ("el de demà", "el recordatori de divendres")
+  const dateOnlyMatch = stripAccents(rawTarget).match(
+    /^\s*(?:el|la|els|les)?\s*(?:recordatori|activitat|esdeveniment|deure|tasca|cosa)?\s*(?:de|d'|per a|per al)\s+(avui|dema passat|dema|hoy|manana|dilluns|dimarts|dimecres|dijous|divendres|dissabte|diumenge)\s*$/
+  );
+  if (dateOnlyMatch) {
+    const iso = resolveCatalanDate(dateOnlyMatch[1], now);
+    if (iso) {
+      const remByDate = reminders.filter((r) => r.dueDate === iso);
+      const chosenRem = remByDate.find((r) => !r.completed) || remByDate[0];
+      if (chosenRem && targetHint !== 'event') {
+        return { kind: 'reminder', item: chosenRem, score: 90 };
+      }
+      const evByDate = nonClassEvents.filter((ev) => formatLocalIsoDate(ev.start) === iso);
+      if (evByDate.length > 0) {
+        return { kind: 'event', item: evByDate[0], score: 88 };
+      }
+    }
+  }
+
+  // 3. Puntuació unificada (recordatoris locals + esdeveniments no-classe de Google Calendar)
+  let bestRem: { item: ReminderItem; score: number } | null = null;
+  for (const rem of reminders) {
+    const score = buildReminderMatchScore(cleanedQuery, rem, dateHintIso, options.preferPending);
+    if (score > (bestRem?.score ?? 0)) {
+      bestRem = { item: rem, score };
+    }
+  }
+
+  let bestEv: { item: CalendarEvent; score: number } | null = null;
+  if (options.includeEvents) {
+    const nowMs = now.getTime();
+    for (const ev of nonClassEvents) {
+      const score = buildEventMatchScore(
+        cleanedQuery,
+        ev,
+        dateHintIso,
+        context?.writableCalendarIds,
+        nowMs
+      );
+      if (score > (bestEv?.score ?? 0)) {
+        bestEv = { item: ev, score };
+      }
+    }
+  }
+
+  const remValid = bestRem && bestRem.score >= 32 ? bestRem : null;
+  const evValid = bestEv && bestEv.score >= 32 ? bestEv : null;
+
+  if (!remValid && !evValid) return null;
+  if (remValid && !evValid) return { kind: 'reminder', item: remValid.item, score: remValid.score };
+  if (evValid && !remValid) return { kind: 'event', item: evValid.item, score: evValid.score };
+
+  // Si ambdós coincideixen, respectem la pista explícita ("esdeveniment" vs "recordatori")
+  if (targetHint === 'event') {
+    return evValid!.score + 12 >= remValid!.score
+      ? { kind: 'event', item: evValid!.item, score: evValid!.score }
+      : { kind: 'reminder', item: remValid!.item, score: remValid!.score };
+  }
+  if (targetHint === 'reminder') {
+    return remValid!.score + 12 >= evValid!.score
+      ? { kind: 'reminder', item: remValid!.item, score: remValid!.score }
+      : { kind: 'event', item: evValid!.item, score: evValid!.score };
+  }
+  if (remValid!.score >= evValid!.score) {
+    return { kind: 'reminder', item: remValid!.item, score: remValid!.score };
+  }
+  return { kind: 'event', item: evValid!.item, score: evValid!.score };
+}
+
+function makeEventDeleteAction(
+  event: CalendarEvent,
+  context?: CommandContext
+): PendingCalendarEventAction {
+  const isWritable = context?.writableCalendarIds
+    ? context.writableCalendarIds.has(event.calendarId)
+    : true;
+  return {
+    id: makeActionId('evact'),
+    action: 'delete',
+    eventId: event.id,
+    calendarId: event.calendarId,
+    calendarName: event.calendarName,
+    title: event.title,
+    dateLabel: formatEventDateLabel(event, context?.timeZone),
+    isWritable,
+  };
 }
 
 /**
- * Detecta si l'usuari vol eliminar, editar, canviar de data, reanomenar o marcar com a fet
- * un recordatori existent.
+ * Detecta si l'usuari vol eliminar, esborrar, completar, moure o editar un recordatori
+ * local o un esdeveniment (no classe) visible a l'Agenda.
  *
- * IMPORTANT: Si la frase és clarament una ordre (ex. "elimina el recordatori X") i no troba
- * coincidència, retorna `{ kind: 'unmatched' }` perquè MAI no es creï un recordatori nou
- * anomenat "Elimina el recordatori X".
+ * IMPORTANT: Si la frase és clarament una ordre destructiva/de completar/d'edició i no
+ * troba coincidència, retorna `{ kind: 'unmatched' }` perquè MAI no es creï un nou
+ * recordatori amb el text de l'ordre.
  */
 export function parseReminderCommand(
   input: string,
@@ -224,16 +416,20 @@ export function parseReminderCommand(
   if (!cleanedInput) return null;
   const norm = stripAccents(cleanedInput);
 
-  // 1. ELIMINAR / ESBORRAR / TREURE (inclou pronoms febles: "elimina'l", "esborra-ho", "treu-lo")
+  // 1. ELIMINAR / ESBORRAR / BORRAR / TREURE (pronoms: "elimina'l", "esborra-ho", "borra'm-ho")
   const deletePronoun = cleanedInput.match(
-    /^(?:elimina|esborra|suprimeix|treu|borra|quita|cancel[·.]?la)(?:['’\-]?(?:l|la|lo|ho|els|les))$/i
+    /^(?:elimina|esborra|suprimeix|treu|borra|quita|cancel[·.]?la)(?:['’\-]?(?:m['’]?|l|la|lo|ho|els|les))+$/i
   );
   if (deletePronoun) {
-    const target = findMatchingReminder('aixo', reminders, now, context);
-    if (target) {
+    const match = findBestUnifiedMatch('aixo', reminders, now, context, {
+      preferPending: false,
+      includeEvents: true,
+    });
+    if (match?.kind === 'reminder') {
+      const target = match.item;
       return {
         kind: 'action',
-        reply: `He trobat «${target.text}». Confirma si el vols eliminar:`,
+        reply: `He eliminat «${target.text}».`,
         action: {
           id: makeActionId(),
           action: 'delete',
@@ -242,26 +438,45 @@ export function parseReminderCommand(
           originalDueDate: target.dueDate,
           newText: target.text,
           newDueDate: target.dueDate || '',
+          deletedSnapshot: target,
         },
+      };
+    }
+    if (match?.kind === 'event') {
+      const evAction = makeEventDeleteAction(match.item, context);
+      if (!evAction.isWritable) {
+        return {
+          kind: 'unmatched',
+          reply: `«${evAction.title}» és al calendari de només lectura «${evAction.calendarName}» i no es pot eliminar des d’aquí.`,
+        };
+      }
+      return {
+        kind: 'event_action',
+        reply: `He trobat l’esdeveniment «${evAction.title}» (${evAction.dateLabel}) a Google Calendar. Confirma si el vols eliminar:`,
+        eventAction: evAction,
       };
     }
     return {
       kind: 'unmatched',
-      reply: 'No tens cap recordatori per eliminar ara mateix.',
+      reply: 'No tens cap recordatori ni esdeveniment recent per eliminar.',
     };
   }
 
   const deleteMatch = cleanedInput.match(
-    /^(?:elimina(?:['’\-]?(?:l|lo|ho))?|eliminar|esborra(?:['’\-]?(?:l|lo|ho))?|esborrar|suprimeix|suprimir|treu(?:['’\-]?(?:l|lo|ho))?|treure|borra(?:['’\-]?(?:l|lo|ho))?|borrar|quita(?:['’\-]?(?:l|lo|ho))?|quitar|cancel[·.]?la|cancelar)\s+(.+)$/i
+    /^(?:elimina(?:['’\-]?(?:m|l|lo|ho))?|eliminar|esborra(?:['’\-]?(?:m|l|lo|ho))?|esborrar|suprimeix|suprimir|treu(?:['’\-]?(?:m|l|lo|ho))?|treure|borra(?:['’\-]?(?:m|l|lo|ho))?|borrar|quita(?:['’\-]?(?:m|l|lo|ho))?|quitar|cancel[·.]?la(?:['’\-]?(?:m|l|lo|ho))?|cancelar|ja\s+no\s+(?:(?:he|haig)\s+d['’]\s*|(?:tinc|vull|cal)\s+)(?:anar\s+)?)\s*(.+)$/i
   );
   if (deleteMatch) {
     const rawTarget = deleteMatch[1].trim();
-    const targetQuery = cleanTargetQuery(rawTarget);
-    const target = findMatchingReminder(targetQuery || rawTarget, reminders, now, context);
-    if (target) {
+    const targetQuery = cleanTargetQuery(rawTarget) || rawTarget;
+    const match = findBestUnifiedMatch(rawTarget, reminders, now, context, {
+      preferPending: false,
+      includeEvents: true,
+    });
+    if (match?.kind === 'reminder') {
+      const target = match.item;
       return {
         kind: 'action',
-        reply: `He trobat el recordatori «${target.text}». Confirma si el vols eliminar:`,
+        reply: `He eliminat «${target.text}».`,
         action: {
           id: makeActionId(),
           action: 'delete',
@@ -270,34 +485,48 @@ export function parseReminderCommand(
           originalDueDate: target.dueDate,
           newText: target.text,
           newDueDate: target.dueDate || '',
+          deletedSnapshot: target,
         },
       };
     }
+    if (match?.kind === 'event') {
+      const evAction = makeEventDeleteAction(match.item, context);
+      if (!evAction.isWritable) {
+        return {
+          kind: 'unmatched',
+          reply: `He trobat «${evAction.title}» al calendari de només lectura «${evAction.calendarName}», així que no es pot eliminar des d’aquí.`,
+        };
+      }
+      return {
+        kind: 'event_action',
+        reply: `He trobat «${evAction.title}» (${evAction.dateLabel}) a Google Calendar. Confirma si el vols eliminar:`,
+        eventAction: evAction,
+      };
+    }
+    const nonClassEventsCount = (context?.events ?? []).filter((ev) => !isClassEvent(ev)).length;
     return {
       kind: 'unmatched',
       reply:
-        reminders.length === 0
-          ? 'No tens cap recordatori desat per eliminar.'
-          : `No he trobat cap recordatori que coincideixi amb «${targetQuery || rawTarget}». Prova d’obrir «Edita recordatoris» o digues-m’ho amb una altra paraula.`,
+        reminders.length === 0 && nonClassEventsCount === 0
+          ? 'No tens cap recordatori ni esdeveniment per eliminar ara mateix.'
+          : `No he trobat cap recordatori ni esdeveniment que coincideixi amb «${targetQuery}». Prova d’indicar una paraula exacta o obre «Edita recordatoris».`,
     };
   }
 
-  // 2. MARCAR COM A FET / COMPLETAT ("ja he anat a la piscina", "ja he fet els deures", "marca X com a fet")
-  const completePatterns: RegExp[] = [
-    /^(?:marca|marcar)\s+(.+?)\s+(?:com\s+a\s+)?(?:fet|feta|fets|fetes|completat|completada|acabat|acabada|llest|llesta|hecho|hecha|listo|lista)[.!?]*$/i,
-    /^(?:ja\s+he\s+(?:fet|anat|comprat|acabat|estudiat|entregat|lliurat|vist|trucat|pagat)|he\s+acabat|ja\s+esta\s+fet|ya\s+he\s+(?:hecho|ido|comprado|acabado|terminado|entregado))\s+(.+)$/i,
-    /^completa(?:r)?\s+(.+)$/i,
-  ];
-  for (const regex of completePatterns) {
-    const match = cleanedInput.match(regex);
-    if (!match) continue;
-    const rawTarget = match[1].trim();
-    const targetQuery = cleanTargetQuery(rawTarget.replace(/^(?:a\s+la|a\s+l'|al|els|les|el|la|de|amb)\s+/i, ''));
-    const target = findMatchingReminder(targetQuery || rawTarget, reminders, now, context);
-    if (target) {
+  // 2. MARCAR COM A FET / COMPLETAT ("ja he anat a la piscina", "ja l'he fet", "marca X com a fet")
+  const completePronoun = cleanedInput.match(
+    /^(?:ja\s+l['’]he\s+(?:fet|feta|acabat|acabada|completat)|ja\s+ho\s+he\s+fet|marca['’\-]?(?:l|la|ho)\s+(?:com\s+a\s+)?(?:fet|feta|completat)|completa['’\-]?(?:l|la|ho)|ya\s+lo\s+he\s+hecho)[.!?]*$/i
+  );
+  if (completePronoun) {
+    const match = findBestUnifiedMatch('aixo', reminders, now, context, {
+      preferPending: true,
+      includeEvents: false,
+    });
+    if (match?.kind === 'reminder') {
+      const target = match.item;
       return {
         kind: 'action',
-        reply: `Vols marcar «${target.text}» com a fet?`,
+        reply: `He marcat «${target.text}» com a fet.`,
         action: {
           id: makeActionId(),
           action: 'complete',
@@ -306,9 +535,66 @@ export function parseReminderCommand(
           originalDueDate: target.dueDate,
           newText: target.text,
           newDueDate: target.dueDate || '',
+          previousCompleted: target.completed,
         },
       };
     }
+    return {
+      kind: 'unmatched',
+      reply: 'No tens cap recordatori pendent per marcar com a fet.',
+    };
+  }
+
+  const completePatterns: RegExp[] = [
+    /^(?:marca|marcar|posa|posar)\s+(.+?)\s+(?:com\s+a\s+)?(?:fet|feta|fets|fetes|completat|completada|acabat|acabada|llest|llesta|hecho|hecha|listo|lista)[.!?]*$/i,
+    /^(?:ja\s+he\s+(?:fet|anat|comprat|acabat|estudiat|entregat|lliurat|vist|trucat|pagat|estat|acudit|passat|assistit)|he\s+fet|he\s+anat|he\s+acabat|ja\s+esta\s+fet|ya\s+he\s+(?:hecho|ido|comprado|acabado|terminado|entregado)|ya\s+fui)\s+(.+)$/i,
+    /^(?:completa|completar|finalitza|finalitzar|acaba|acabar)\s+(.+)$/i,
+    /^fet\s*[:\-]\s*(.+)$/i,
+  ];
+  for (const regex of completePatterns) {
+    const match = cleanedInput.match(regex);
+    if (!match) continue;
+    const rawTarget = match[1].trim();
+    const targetQuery = cleanTargetQuery(rawTarget) || rawTarget;
+    const found = findBestUnifiedMatch(rawTarget, reminders, now, context, {
+      preferPending: true,
+      includeEvents: true,
+    });
+    if (found?.kind === 'reminder') {
+      const target = found.item;
+      return {
+        kind: 'action',
+        reply: `He marcat «${target.text}» com a fet.`,
+        action: {
+          id: makeActionId(),
+          action: 'complete',
+          reminderId: target.id,
+          originalText: target.text,
+          originalDueDate: target.dueDate,
+          newText: target.text,
+          newDueDate: target.dueDate || '',
+          previousCompleted: target.completed,
+        },
+      };
+    }
+    if (found?.kind === 'event') {
+      const evAction = makeEventDeleteAction(found.item, context);
+      if (!evAction.isWritable) {
+        return {
+          kind: 'unmatched',
+          reply: `«${evAction.title}» és un esdeveniment de Google Calendar (no té casella de fet) i el calendari és de només lectura.`,
+        };
+      }
+      return {
+        kind: 'event_action',
+        reply: `«${evAction.title}» (${evAction.dateLabel}) és un esdeveniment de Google Calendar i no té casella de «fet». Vols eliminar-lo del calendari?`,
+        eventAction: evAction,
+      };
+    }
+    return {
+      kind: 'unmatched',
+      reply: `No he trobat cap recordatori ni activitat que coincideixi amb «${targetQuery}» per marcar com a fet.`,
+    };
   }
 
   // 3. CANVIAR LA DATA D'UN RECORDATORI EXISTENT
@@ -327,9 +613,12 @@ export function parseReminderCommand(
     const newDate = resolveCatalanDate(rawDate, now);
     if (!newDate) continue;
 
-    const targetQuery = cleanTargetQuery(rawTarget);
-    const target = findMatchingReminder(targetQuery || rawTarget, reminders, now, context);
-    if (target) {
+    const found = findBestUnifiedMatch(rawTarget, reminders, now, context, {
+      preferPending: true,
+      includeEvents: false,
+    });
+    if (found?.kind === 'reminder') {
+      const target = found.item;
       return {
         kind: 'action',
         reply: `He preparat el canvi de data per a «${target.text}» al ${newDate}. Revisa i confirma:`,
@@ -345,11 +634,10 @@ export function parseReminderCommand(
       };
     }
 
-    // Només bloquegem com a "unmatched" si era clarament una ordre de moure/reprogramar (no "posa piscina a demà")
     if (i <= 2) {
       return {
         kind: 'unmatched',
-        reply: `No he trobat cap recordatori que coincideixi amb «${targetQuery || rawTarget}» per canviar-li la data.`,
+        reply: `No he trobat cap recordatori que coincideixi amb «${cleanTargetQuery(rawTarget) || rawTarget}» per canviar-li la data.`,
       };
     }
   }
@@ -368,10 +656,13 @@ export function parseReminderCommand(
     const nextValue = match[2].trim().replace(/^["'«»“”]|["'«»“”]$|[.!?]+$/g, '').trim();
     if (!nextValue) continue;
 
-    // Si en el patró genèric "canvia X a demà" el destí és una data, ho tractem com a canvi de data!
     const maybeDate = resolveCatalanDate(nextValue, now);
-    const target = findMatchingReminder(rawTarget, reminders, now, context);
-    if (target) {
+    const found = findBestUnifiedMatch(match[1], reminders, now, context, {
+      preferPending: true,
+      includeEvents: false,
+    });
+    if (found?.kind === 'reminder') {
+      const target = found.item;
       if (maybeDate && i === 3) {
         return {
           kind: 'action',
@@ -411,16 +702,16 @@ export function parseReminderCommand(
     }
   }
 
-  // 5. Fallback de seguretat: si la frase conté clarament una ordre destructiva/d'edició al principi, no deixem mai crear un recordatori nou amb aquest text
+  // 5. Fallback de seguretat: si la frase comença clarament com una ordre destructiva, de completar o d'editar, MAI creem un recordatori nou
   if (
-    /^(?:elimina|eliminar|esborra|esborrar|suprimeix|suprimir|treu|treure|borra|borrar|quita|quitar|canvia|canviar|edita|editar|modifica|modificar|renombra|renombrar|mou|moure|reprograma|reprogramar)\b/.test(
+    /^(?:elimina|eliminar|esborra|esborrar|suprimeix|suprimir|treu|treure|borra|borrar|quita|quitar|canvia|canviar|edita|editar|modifica|modificar|renombra|renombrar|mou|moure|reprograma|reprogramar|ja\s+he\s+(?:fet|anat|acabat|comprat|entregat)|ya\s+he\s+(?:hecho|ido|acabado|terminado)|marca\s+.*\s+(?:fet|feta|completat)|completa|completar)\b/.test(
       norm
     )
   ) {
     return {
       kind: 'unmatched',
       reply:
-        'No he sabut trobar quin recordatori vols modificar o eliminar. Prova d’escriure una paraula clau del títol o obre «Edita recordatoris».',
+        'No he sabut trobar quina activitat vols eliminar, marcar com a feta o editar. Prova amb la paraula clau del títol o obre «Edita recordatoris».',
     };
   }
 

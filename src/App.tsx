@@ -27,6 +27,8 @@ import firebaseConfig from '../firebase-applet-config.json';
 import {
   CalendarApiError,
   createCalendarEvent,
+  deleteCalendarEvent,
+  extractGoogleEventId,
   fetchEventsFromCalendars,
   fetchUserCalendars,
   syncDailyDigestEvents,
@@ -603,6 +605,48 @@ export default function App() {
     );
   };
 
+  const handleDeleteEventFromGoogle = async (event: CalendarEvent) => {
+    const activeToken = await ensureAccessToken();
+    if (!activeToken) {
+      throw new Error('Cal connectar Google Calendar per eliminar l’esdeveniment.');
+    }
+
+    try {
+      await deleteCalendarEvent(
+        activeToken,
+        event.calendarId,
+        extractGoogleEventId(event)
+      );
+      setEvents((prev) => {
+        const nextEvents = prev.filter((item) => item.id !== event.id);
+        if (userUidRef.current) {
+          saveCalendarSnapshot(userUidRef.current, calendars, nextEvents);
+        }
+        return nextEvents;
+      });
+      if (selectedEvent?.id === event.id) {
+        setSelectedEvent(null);
+      }
+      pushToast('Esdeveniment eliminat', event.title);
+    } catch (err) {
+      if (err instanceof CalendarApiError && err.status === 401) {
+        handleAuthExpired();
+        throw new Error('La sessió ha caducat.');
+      }
+      if (err instanceof CalendarApiError && err.status === 403) {
+        setNeedsWriteReauth(true);
+        throw new Error(
+          "Falta permís per eliminar esdeveniments. Prem «Reconnecta» i accepta el permís d'escriptura a Google Calendar."
+        );
+      }
+      throw err;
+    }
+  };
+
+  const handleRestoreReminder = (item: ReminderItem) => {
+    setReminders((prev) => (prev.some((r) => r.id === item.id) ? prev : [item, ...prev]));
+  };
+
   const handleDeleteReminder = (id: string) => {
     setReminders((prev) => prev.filter((item) => item.id !== id));
   };
@@ -785,7 +829,9 @@ export default function App() {
               onRefreshGoogle={handleRefresh}
               onSelectEvent={setSelectedEvent}
               onSaveEventToGoogle={handleSaveEventToGoogle}
+              onDeleteEventFromGoogle={handleDeleteEventFromGoogle}
               onSaveTaskLocal={handleSaveTaskLocal}
+              onRestoreReminder={handleRestoreReminder}
               onToggleReminder={handleToggleReminder}
               onUpdateReminder={handleUpdateReminder}
               onDeleteReminder={handleDeleteReminder}
