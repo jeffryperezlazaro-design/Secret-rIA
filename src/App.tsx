@@ -117,8 +117,13 @@ export default function App() {
 
   // Deures i recordatoris locals
   const [reminders, setReminders] = useState<ReminderItem[]>(() => loadReminders());
+  const hasMountedRemindersRef = useRef(false);
 
   useEffect(() => {
+    if (!hasMountedRemindersRef.current) {
+      hasMountedRemindersRef.current = true;
+      return;
+    }
     saveReminders(reminders);
   }, [reminders]);
 
@@ -764,6 +769,7 @@ export default function App() {
             <PlannerHomeView
               visibleMonth={visibleMonth}
               selectedDate={selectedDate}
+              weekStart={weekStart}
               now={now}
               timeZone={timeZone}
               events={events}
@@ -774,6 +780,7 @@ export default function App() {
               needsWriteReauth={needsWriteReauth}
               onReconnectGoogle={() => void handleLogin({ forceConsent: true })}
               onChangeMonth={handleChangeMonth}
+              onChangeWeek={handleChangeWeek}
               onSelectDate={handleSelectDate}
               onRefreshGoogle={handleRefresh}
               onSelectEvent={setSelectedEvent}

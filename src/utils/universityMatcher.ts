@@ -1,4 +1,4 @@
-import { CalendarItem } from '../types/calendar';
+import { CalendarEvent, CalendarItem } from '../types/calendar';
 
 const UNIVERSITY_KEYWORDS = [
   'universit',
@@ -117,4 +117,111 @@ export function sortCalendars(calendars: CalendarItem[]): CalendarItem[] {
     if (a.primary !== b.primary) return a.primary ? -1 : 1;
     return a.summary.localeCompare(b.summary, 'ca');
   });
+}
+
+const NON_CLASS_EVENT_KEYWORDS = [
+  'examen',
+  'examens',
+  'parcial',
+  'prova avaluada',
+  'prova avaluativa',
+  'prova parcial',
+  'prova final',
+  'entrega',
+  'lliurament',
+  'pac',
+  'pec',
+  'defensa',
+  'recuperacio',
+  'convocatoria',
+  'festiu',
+  'vacances',
+  'pont',
+  'festa',
+  'aniversari',
+  'cumple',
+  'metge',
+  'doctor',
+  'dentista',
+  'fisio',
+  'hospital',
+  'analitica',
+  'piscina',
+  'nedar',
+  'natacio',
+  'gimnas',
+  'gym',
+  'entreno',
+  'entrenar',
+  'partit',
+  'dinar',
+  'sopar',
+  'esmorzar',
+  'berenar',
+  'cafe',
+  'concert',
+  'cinema',
+  'teatre',
+  'vol',
+  'tren',
+  'viatge',
+  'reunio',
+  'cita',
+  'recordatori',
+  'compra',
+  'supermercat',
+  'lloguer',
+  'perruqueria',
+  'taller mecanic',
+  'deures',
+];
+
+const CLASS_EVENT_KEYWORDS = [
+  'classe',
+  'clase',
+  'classes',
+  'clases',
+  'seminari',
+  'seminario',
+  'practica',
+  'practiques',
+  'laboratori',
+  'lab',
+  'teoria',
+  'magistral',
+  'tutoria',
+  'sessio',
+  'assignatura',
+];
+
+function normalizeForMatch(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function matchesKeywordWord(normalizedText: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`);
+  return regex.test(normalizedText);
+}
+
+/**
+ * Classifica si un esdeveniment correspon a una classe universitària o a un esdeveniment general.
+ * Els esdeveniments de tot el dia, exàmens, entregues i cites personals es tracten com a esdeveniments.
+ */
+export function isClassEvent(event: CalendarEvent): boolean {
+  if (event.isAllDay) return false;
+
+  const title = normalizeForMatch(event.title);
+  if (NON_CLASS_EVENT_KEYWORDS.some((kw) => matchesKeywordWord(title, kw))) {
+    return false;
+  }
+
+  if (event.isUniversity) {
+    return true;
+  }
+
+  return CLASS_EVENT_KEYWORDS.some((kw) => matchesKeywordWord(title, kw));
 }
