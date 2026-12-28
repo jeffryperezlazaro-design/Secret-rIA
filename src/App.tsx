@@ -822,17 +822,23 @@ export default function App() {
                 </span>
               </button>
 
-              {!accessToken && (
-                <button
-                  type="button"
-                  onClick={() => void ensureAccessToken()}
-                  disabled={isLoggingIn}
-                  className="min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-upf-600 hover:bg-upf-700 text-white text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoggingIn ? 'animate-spin' : ''}`} />
-                  <span>{isLoggingIn ? 'Sincronitzant…' : 'Actualitza Google Calendar'}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={isLoggingIn || isLoadingData}
+                className={`min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 ${
+                  !accessToken
+                    ? 'bg-upf-600 hover:bg-upf-700 text-white'
+                    : 'border border-[#DDE1E6] dark:border-[#2A2F38] bg-white dark:bg-[#171A1F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isLoggingIn || isLoadingData ? 'animate-spin' : ''}`}
+                />
+                <span>
+                  {isLoggingIn || isLoadingData ? 'Actualitzant…' : 'Actualitza Google'}
+                </span>
+              </button>
             </div>
             <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
               {timeZone}
@@ -854,14 +860,12 @@ export default function App() {
               events={events}
               reminders={reminders}
               writableCalendars={writableCalendars}
-              isRefreshing={isLoadingData}
               lastStatusText={lastStatusText}
               needsWriteReauth={needsWriteReauth}
               onReconnectGoogle={() => void handleLogin({ forceConsent: true })}
               onChangeMonth={handleChangeMonth}
               onChangeWeek={handleChangeWeek}
               onSelectDate={handleSelectDate}
-              onRefreshGoogle={handleRefresh}
               onSelectEvent={setSelectedEvent}
               onSaveEventToGoogle={handleSaveEventToGoogle}
               onDeleteEventFromGoogle={handleDeleteEventFromGoogle}

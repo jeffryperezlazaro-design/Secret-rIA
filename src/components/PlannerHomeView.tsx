@@ -43,14 +43,12 @@ interface PlannerHomeViewProps {
   events: CalendarEvent[];
   reminders: ReminderItem[];
   writableCalendars: CalendarItem[];
-  isRefreshing: boolean;
   lastStatusText: string;
   needsWriteReauth: boolean;
   onReconnectGoogle: () => void;
   onChangeMonth: (delta: number) => void;
   onChangeWeek: (direction: 'prev' | 'next' | 'today') => void;
   onSelectDate: (date: Date) => void;
-  onRefreshGoogle: () => void;
   onSelectEvent: (event: CalendarEvent) => void;
   onSaveEventToGoogle: (draft: ParsedEventDraft) => Promise<void>;
   onDeleteEventFromGoogle: (event: CalendarEvent) => Promise<void>;
@@ -90,14 +88,12 @@ export function PlannerHomeView({
   events,
   reminders,
   writableCalendars,
-  isRefreshing,
   lastStatusText,
   needsWriteReauth,
   onReconnectGoogle,
   onChangeMonth,
   onChangeWeek,
   onSelectDate,
-  onRefreshGoogle,
   onSelectEvent,
   onSaveEventToGoogle,
   onDeleteEventFromGoogle,
@@ -176,13 +172,11 @@ export function PlannerHomeView({
 
   return (
     <div className="space-y-4">
-      {/* 1. Targeta superior: El meu planificador (text + veu + Actualitza Google) */}
+      {/* 1. Targeta superior: El meu planificador (text + veu) */}
       <PlannerAssistantCard
         writableCalendars={writableCalendars}
         events={events}
         reminders={reminders}
-        onRefreshGoogle={onRefreshGoogle}
-        isRefreshing={isRefreshing}
         lastStatusText={lastStatusText}
         onSaveEventToGoogle={onSaveEventToGoogle}
         onDeleteEventFromGoogle={onDeleteEventFromGoogle}

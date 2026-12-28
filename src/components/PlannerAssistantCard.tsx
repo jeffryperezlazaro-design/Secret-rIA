@@ -5,7 +5,6 @@ import {
   ListChecks,
   Mic,
   Pencil,
-  RefreshCw,
   Square,
   Trash2,
   X,
@@ -35,8 +34,6 @@ interface PlannerAssistantCardProps {
   writableCalendars: CalendarItem[];
   events: CalendarEvent[];
   reminders: ReminderItem[];
-  onRefreshGoogle: () => void;
-  isRefreshing: boolean;
   lastStatusText: string;
   onSaveEventToGoogle: (draft: ParsedEventDraft) => Promise<void>;
   onDeleteEventFromGoogle: (event: CalendarEvent) => Promise<void>;
@@ -97,8 +94,6 @@ export function PlannerAssistantCard({
   writableCalendars,
   events,
   reminders,
-  onRefreshGoogle,
-  isRefreshing,
   lastStatusText,
   onSaveEventToGoogle,
   onDeleteEventFromGoogle,
@@ -774,16 +769,6 @@ export function PlannerAssistantCard({
           >
             <ListChecks className="w-4 h-4" />
             <span className="tabular-nums">Edita recordatoris ({reminders.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onRefreshGoogle}
-            disabled={isRefreshing}
-            className="min-h-[40px] px-3.5 rounded-lg border border-[#DDE1E6] dark:border-[#323844] bg-white dark:bg-[#121519] hover:bg-slate-50 dark:hover:bg-slate-800 text-[#1F242B] dark:text-slate-200 text-sm font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>Actualitza Google</span>
           </button>
         </div>
       </form>
