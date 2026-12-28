@@ -54,6 +54,7 @@ interface PlannerHomeViewProps {
   onSelectEvent: (event: CalendarEvent) => void;
   onSaveEventToGoogle: (draft: ParsedEventDraft) => Promise<void>;
   onDeleteEventFromGoogle: (event: CalendarEvent) => Promise<void>;
+  onRescheduleEventInGoogle: (event: CalendarEvent, newDateIso: string) => Promise<void>;
   onSaveTaskLocal: (draft: ParsedTaskDraft) => void;
   onRestoreReminder: (item: ReminderItem) => void;
   onToggleReminder: (id: string) => void;
@@ -100,6 +101,7 @@ export function PlannerHomeView({
   onSelectEvent,
   onSaveEventToGoogle,
   onDeleteEventFromGoogle,
+  onRescheduleEventInGoogle,
   onSaveTaskLocal,
   onRestoreReminder,
   onToggleReminder,
@@ -184,6 +186,7 @@ export function PlannerHomeView({
         lastStatusText={lastStatusText}
         onSaveEventToGoogle={onSaveEventToGoogle}
         onDeleteEventFromGoogle={onDeleteEventFromGoogle}
+        onRescheduleEventInGoogle={onRescheduleEventInGoogle}
         onSaveTaskLocal={onSaveTaskLocal}
         onRestoreReminder={onRestoreReminder}
         onUpdateReminder={onUpdateReminder}

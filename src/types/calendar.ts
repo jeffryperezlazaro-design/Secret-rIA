@@ -103,16 +103,18 @@ export interface PendingReminderAction {
   undone?: boolean;
   deletedSnapshot?: ReminderItem;
   previousCompleted?: boolean;
+  previousDueDate?: string;
 }
 
 export interface PendingCalendarEventAction {
   id: string;
-  action: 'delete';
+  action: 'delete' | 'reschedule';
   eventId: string;
   calendarId: string;
   calendarName: string;
   title: string;
   dateLabel: string;
+  newDate?: string;
   isWritable: boolean;
   saved?: boolean;
 }

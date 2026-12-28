@@ -346,6 +346,65 @@ export async function deleteCalendarEvent(
   }
 }
 
+/**
+ * Mou un esdeveniment existent de Google Calendar a una nova data (YYYY-MM-DD),
+ * mantenint la seva hora d'inici i durada originals.
+ */
+export async function rescheduleCalendarEvent(
+  accessToken: string,
+  event: CalendarEvent,
+  newDateIso: string,
+  timeZone: string
+): Promise<GoogleEventItem> {
+  const calendarId = event.calendarId;
+  const eventId = extractGoogleEventId(event);
+  const encodedCalendarId = encodeURIComponent(calendarId);
+  const encodedEventId = encodeURIComponent(eventId);
+
+  const targetDay = parseLocalDateString(newDateIso);
+  let body: Record<string, unknown>;
+
+  if (event.isAllDay) {
+    const durationDays = Math.max(
+      1,
+      Math.round((event.end.getTime() - event.start.getTime()) / (1000 * 60 * 60 * 24))
+    );
+    const endDate = addDays(targetDay, durationDays);
+    body = {
+      start: { date: formatIsoDateOnly(targetDay) },
+      end: { date: formatIsoDateOnly(endDate) },
+    };
+  } else {
+    const durationMs = Math.max(15 * 60 * 1000, event.end.getTime() - event.start.getTime());
+    const newStart = new Date(
+      targetDay.getFullYear(),
+      targetDay.getMonth(),
+      targetDay.getDate(),
+      event.start.getHours(),
+      event.start.getMinutes(),
+      0,
+      0
+    );
+    const newEnd = new Date(newStart.getTime() + durationMs);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+    body = {
+      start: { dateTime: fmt(newStart), timeZone },
+      end: { dateTime: fmt(newEnd), timeZone },
+    };
+  }
+
+  return fetchJson<GoogleEventItem>(
+    `${API_BASE}/calendars/${encodedCalendarId}/events/${encodedEventId}`,
+    accessToken,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }
+  );
+}
+
 export interface DailyDigestSyncResult {
   created: number;
   updated: number;

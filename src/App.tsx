@@ -31,6 +31,7 @@ import {
   extractGoogleEventId,
   fetchEventsFromCalendars,
   fetchUserCalendars,
+  rescheduleCalendarEvent,
   syncDailyDigestEvents,
 } from './services/calendarApi';
 import {
@@ -643,6 +644,40 @@ export default function App() {
     }
   };
 
+  const handleRescheduleEventInGoogle = async (event: CalendarEvent, newDateIso: string) => {
+    const activeToken = await ensureAccessToken();
+    if (!activeToken) {
+      throw new Error('Cal connectar Google Calendar per moure l’esdeveniment.');
+    }
+
+    try {
+      await rescheduleCalendarEvent(activeToken, event, newDateIso, timeZone);
+      const targetDate = parseLocalDateString(newDateIso);
+      setSelectedDate(targetDate);
+      setVisibleMonth(getStartOfMonth(targetDate));
+      await loadEvents(
+        activeToken,
+        calendars,
+        selectedCalendarIds,
+        getStartOfMonth(targetDate),
+        weekStart
+      );
+      pushToast('Esdeveniment mogut', `${event.title} · ${newDateIso}`);
+    } catch (err) {
+      if (err instanceof CalendarApiError && err.status === 401) {
+        handleAuthExpired();
+        throw new Error('La sessió ha caducat.');
+      }
+      if (err instanceof CalendarApiError && err.status === 403) {
+        setNeedsWriteReauth(true);
+        throw new Error(
+          "Falta permís per modificar esdeveniments. Prem «Reconnecta» i accepta el permís d'escriptura a Google Calendar."
+        );
+      }
+      throw err;
+    }
+  };
+
   const handleRestoreReminder = (item: ReminderItem) => {
     setReminders((prev) => (prev.some((r) => r.id === item.id) ? prev : [item, ...prev]));
   };
@@ -830,6 +865,7 @@ export default function App() {
               onSelectEvent={setSelectedEvent}
               onSaveEventToGoogle={handleSaveEventToGoogle}
               onDeleteEventFromGoogle={handleDeleteEventFromGoogle}
+              onRescheduleEventInGoogle={handleRescheduleEventInGoogle}
               onSaveTaskLocal={handleSaveTaskLocal}
               onRestoreReminder={handleRestoreReminder}
               onToggleReminder={handleToggleReminder}

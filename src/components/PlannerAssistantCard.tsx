@@ -24,7 +24,11 @@ import {
 } from '../types/calendar';
 import { inferReminderScope } from '../services/remindersStorage';
 import { parseCatalanPlannerInput } from '../utils/catalanEventParser';
-import { parseReminderCommand } from '../utils/reminderCommandParser';
+import {
+  CandidateOption,
+  ParsedIntent,
+  parseReminderCommand,
+} from '../utils/reminderCommandParser';
 import { formatTime } from '../utils/dateUtils';
 
 interface PlannerAssistantCardProps {
@@ -36,6 +40,7 @@ interface PlannerAssistantCardProps {
   lastStatusText: string;
   onSaveEventToGoogle: (draft: ParsedEventDraft) => Promise<void>;
   onDeleteEventFromGoogle: (event: CalendarEvent) => Promise<void>;
+  onRescheduleEventInGoogle: (event: CalendarEvent, newDateIso: string) => Promise<void>;
   onSaveTaskLocal: (draft: ParsedTaskDraft) => void;
   onRestoreReminder: (item: ReminderItem) => void;
   onUpdateReminder: (
@@ -97,6 +102,7 @@ export function PlannerAssistantCard({
   lastStatusText,
   onSaveEventToGoogle,
   onDeleteEventFromGoogle,
+  onRescheduleEventInGoogle,
   onSaveTaskLocal,
   onRestoreReminder,
   onUpdateReminder,
@@ -124,6 +130,9 @@ export function PlannerAssistantCard({
   const latestTranscriptRef = useRef('');
   const lastReminderIdRef = useRef<string | null>(null);
   const lastEventIdRef = useRef<string | null>(null);
+  const lastCandidatesRef = useRef<CandidateOption[]>([]);
+  const lastIntentRef = useRef<ParsedIntent | null>(null);
+  const lastTargetDateRef = useRef<string | null>(null);
 
   const writableCalendarIds = useMemo(
     () => new Set(writableCalendars.map((c) => c.id)),
@@ -164,15 +173,39 @@ export function PlannerAssistantCard({
       isVoice,
     };
 
-    // Primer comprovem si és una ordre sobre un recordatori local o un esdeveniment de l'Agenda
+    // Primer comprovem si és una ordre semàntica sobre un recordatori local o un esdeveniment de l'Agenda
     const reminderCmd = parseReminderCommand(trimmed, reminders, new Date(), {
       lastReminderId: lastReminderIdRef.current,
       lastEventId: lastEventIdRef.current,
+      lastCandidates: lastCandidatesRef.current,
+      lastIntent: lastIntentRef.current,
+      lastTargetDate: lastTargetDateRef.current,
       events,
       writableCalendarIds,
       timeZone,
     });
     if (reminderCmd) {
+      if (reminderCmd.kind === 'disambiguate') {
+        lastCandidatesRef.current = reminderCmd.candidates;
+        lastIntentRef.current = reminderCmd.intent;
+        lastTargetDateRef.current = reminderCmd.targetDate || null;
+        const assistantTurn: ChatTurn = {
+          id: makeId('ast'),
+          role: 'assistant',
+          text: reminderCmd.reply,
+          timestamp: new Date(),
+        };
+        setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
+        setInputText('');
+        setLocalStatus('Tria quina activitat vols modificar.');
+        return;
+      }
+
+      // Netegem la desambiguació anterior un cop resolta una ordre
+      lastCandidatesRef.current = [];
+      lastIntentRef.current = null;
+      lastTargetDateRef.current = null;
+
       if (reminderCmd.kind === 'action') {
         const act = reminderCmd.action;
 
@@ -237,7 +270,11 @@ export function PlannerAssistantCard({
         };
         setTurns((prev) => [...prev.slice(-6), userTurn, assistantTurn]);
         setInputText('');
-        setLocalStatus('Confirma per eliminar-lo de Google Calendar.');
+        setLocalStatus(
+          reminderCmd.eventAction.action === 'reschedule'
+            ? 'Confirma per canviar la data a Google Calendar.'
+            : 'Confirma per eliminar-lo de Google Calendar.'
+        );
         return;
       }
 
@@ -561,9 +598,15 @@ export function PlannerAssistantCard({
     setSavingDraftId(evAct.id);
     setErrorMsg(null);
     try {
-      await onDeleteEventFromGoogle(targetEvent);
-      if (lastEventIdRef.current === evAct.eventId) {
-        lastEventIdRef.current = null;
+      if (evAct.action === 'reschedule' && evAct.newDate) {
+        await onRescheduleEventInGoogle(targetEvent, evAct.newDate);
+        setLocalStatus(`Mogut «${evAct.title}» al ${evAct.newDate} a Google Calendar.`);
+      } else {
+        await onDeleteEventFromGoogle(targetEvent);
+        if (lastEventIdRef.current === evAct.eventId) {
+          lastEventIdRef.current = null;
+        }
+        setLocalStatus(`Eliminat «${evAct.title}» de Google Calendar.`);
       }
       setTurns((prev) =>
         prev.map((turn) =>
@@ -577,12 +620,13 @@ export function PlannerAssistantCard({
               }
         )
       );
-      setLocalStatus(`Eliminat «${evAct.title}» de Google Calendar.`);
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "No s'ha pogut eliminar l'esdeveniment de Google Calendar."
+          : evAct.action === 'reschedule'
+            ? "No s'ha pogut moure l'esdeveniment a Google Calendar."
+            : "No s'ha pogut eliminar l'esdeveniment de Google Calendar."
       );
     } finally {
       setSavingDraftId(null);
@@ -1079,69 +1123,97 @@ export function PlannerAssistantCard({
                     </div>
                   ))}
 
-                  {/* Confirmació per eliminar un esdeveniment de Google Calendar */}
-                  {turn.pendingEventActions?.map((evAct) => (
-                    <div
-                      key={evAct.id}
-                      className="rounded-lg border border-[#DDE1E6] dark:border-[#323844] bg-white dark:bg-[#121519] p-3.5 space-y-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-upf-700 dark:text-upf-400">
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>
-                            {evAct.saved
-                              ? 'Eliminat de Google Calendar'
-                              : 'Elimina de Google Calendar'}
+                  {/* Confirmació per eliminar o moure un esdeveniment de Google Calendar */}
+                  {turn.pendingEventActions?.map((evAct) => {
+                    const isReschedule = evAct.action === 'reschedule';
+                    return (
+                      <div
+                        key={evAct.id}
+                        className="rounded-lg border border-[#DDE1E6] dark:border-[#323844] bg-white dark:bg-[#121519] p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-upf-700 dark:text-upf-400">
+                            {isReschedule ? (
+                              <CalendarPlus className="w-3.5 h-3.5" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {evAct.saved
+                                ? isReschedule
+                                  ? 'Data actualitzada a Google Calendar'
+                                  : 'Eliminat de Google Calendar'
+                                : isReschedule
+                                  ? 'Canvia de dia a Google Calendar'
+                                  : 'Elimina de Google Calendar'}
+                            </span>
                           </span>
-                        </span>
-                        {!evAct.saved && (
-                          <button
-                            type="button"
-                            onClick={() => handleDiscardEventAction(turn.id, evAct.id)}
-                            aria-label="Cancel·la eliminació"
-                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
+                          {!evAct.saved && (
+                            <button
+                              type="button"
+                              onClick={() => handleDiscardEventAction(turn.id, evAct.id)}
+                              aria-label="Cancel·la acció"
+                              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="text-sm text-[#1F242B] dark:text-slate-100">
+                          <p className="font-medium">{evAct.title}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                            {isReschedule && evAct.newDate
+                              ? `${evAct.dateLabel} → ${evAct.newDate}`
+                              : evAct.dateLabel}{' '}
+                            · {evAct.calendarName}
+                          </p>
+                        </div>
+
+                        {evAct.saved ? (
+                          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{isReschedule ? 'Mogut' : 'Eliminat'}</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={savingDraftId === evAct.id}
+                              onClick={() => void handleConfirmEventAction(turn.id, evAct)}
+                              className={`min-h-[36px] px-3.5 rounded-lg text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                                isReschedule
+                                  ? 'bg-upf-600 hover:bg-upf-700'
+                                  : 'bg-red-700 hover:bg-red-800'
+                              }`}
+                            >
+                              {isReschedule ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {savingDraftId === evAct.id
+                                  ? isReschedule
+                                    ? 'Movent…'
+                                    : 'Eliminant…'
+                                  : isReschedule
+                                    ? 'Confirma canvi de data'
+                                    : 'Confirma eliminació'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDiscardEventAction(turn.id, evAct.id)}
+                              className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              Cancel·la
+                            </button>
+                          </div>
                         )}
                       </div>
-
-                      <div className="text-sm text-[#1F242B] dark:text-slate-100">
-                        <p className="font-medium">{evAct.title}</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                          {evAct.dateLabel} · {evAct.calendarName}
-                        </p>
-                      </div>
-
-                      {evAct.saved ? (
-                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Eliminat</span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={savingDraftId === evAct.id}
-                            onClick={() => void handleConfirmEventAction(turn.id, evAct)}
-                            className="min-h-[36px] px-3.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>
-                              {savingDraftId === evAct.id ? 'Eliminant…' : 'Confirma eliminació'}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDiscardEventAction(turn.id, evAct.id)}
-                            className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                          >
-                            Cancel·la
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {turn.pendingEvents?.map((draft) => (
                     <div

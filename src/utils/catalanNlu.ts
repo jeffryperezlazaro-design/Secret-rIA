@@ -14,8 +14,8 @@ export function stripAccents(str: string): string {
 
 // Grups bidireccionals de sinònims habituals del dia a dia universitari i personal
 const SYNONYM_GROUPS: string[][] = [
-  ['piscina', 'nedar', 'nadar', 'natacio', 'banyar', 'bany', 'aigua', 'alberca'],
-  ['gimnas', 'gym', 'gimnasio', 'entrenar', 'entrenament', 'entreno', 'esport', 'deporte', 'fitness', 'peses', 'correr', 'running', 'cardio', 'sala'],
+  ['piscina', 'nedar', 'nadar', 'natacio', 'banyar', 'bany', 'alberca'],
+  ['gimnas', 'gym', 'gimnasio', 'entrenar', 'entrenament', 'entreno', 'esport', 'deporte', 'fitness', 'peses', 'correr', 'running', 'cardio'],
   ['ioga', 'yoga', 'pilates', 'estiraments', 'estirar'],
   ['metge', 'medico', 'doctor', 'doctora', 'consulta', 'clinic', 'clinica', 'hospital', 'cap', 'analitica', 'prova medica'],
   ['dentista', 'odontoleg', 'odontologia', 'queixal', 'dents', 'muela'],
@@ -29,7 +29,7 @@ const SYNONYM_GROUPS: string[][] = [
   ['dinar', 'menjar', 'comida', 'comer', 'restaurant', 'restaurante', 'menu', 'cantina'],
   ['sopar', 'cena', 'cenar', 'pizzeria', 'sushi', 'tapas', 'tapes'],
   ['esmorzar', 'desayunar', 'desayuno', 'cafe', 'cafeteria', 'berenar', 'merienda'],
-  ['quedar', 'quedada', 'trobada', 'reunio', 'reunion', 'cita', 'amic', 'amics', 'amiga', 'amigues', 'amigos', 'colegues', 'compis', 'grup', 'grupo'],
+  ['quedar', 'quedada', 'trobada', 'reunio', 'reunion', 'cita', 'sessio', 'sesion', 'amic', 'amics', 'amiga', 'amigues', 'amigos', 'colegues', 'compis', 'grup', 'grupo'],
   ['classe', 'clase', 'seminari', 'seminario', 'teoria', 'magistral', 'taller', 'lab', 'laboratori', 'tutoria', 'conferencia', 'xerrada'],
   ['uni', 'universitat', 'universidad', 'facultat', 'facultad', 'upf', 'campus', 'aula global', 'moodle'],
   ['biblioteca', 'biblio', 'sala d estudi'],
@@ -37,7 +37,7 @@ const SYNONYM_GROUPS: string[][] = [
   ['feina', 'treballar', 'curro', 'currar', 'oficina', 'torn', 'turno', 'empresa', 'entrevista'],
   ['cotxe', 'coche', 'moto', 'taller', 'mecanic', 'mecanico', 'itv', 'gasolina', 'benzina', 'revisio'],
   ['tren', 'renfe', 'rodalies', 'metro', 'bus', 'autobus', 'fgc', 'estacio', 'viatge', 'viaje', 'vol', 'vuelo', 'aeroport', 'aeropuerto'],
-  ['lloguer', 'alquiler', 'factura', 'factures', 'lluz', 'llum', 'aigua', 'gas', 'pagar', 'pago', 'banc', 'banco', 'transferencia', 'bizum'],
+  ['lloguer', 'alquiler', 'factura', 'factures', 'llum', 'luz', 'aigua', 'agua', 'gas', 'pagar', 'pago', 'banc', 'banco', 'transferencia', 'bizum'],
   ['netejar', 'netedja', 'limpiar', 'limpieza', 'aspiradora', 'rentadora', 'roba', 'ropa', 'llavar', 'lavar', 'cuinar', 'cocinar', 'escombraries', 'basura', 'ordenar'],
   ['perruqueria', 'peluqueria', 'tallar cabell', 'barber', 'barberia', 'cabell', 'pelo'],
   ['trucar', 'llamar', 'telefon', 'telefono', 'whatsapp', 'missatge', 'mensaje', 'correu', 'mail', 'email', 'escriure', 'enviar'],
@@ -81,14 +81,17 @@ const STOP_WORDS = new Set([
 ]);
 
 export function stemToken(raw: string): string {
-  let tok = stripAccents(raw).replace(/[^a-z0-9]/g, '');
-  if (tok.length <= 3) return tok;
-  tok = tok
+  const clean = stripAccents(raw).replace(/[^a-z0-9]/g, '');
+  if (clean.length <= 3) return clean;
+  let tok = clean
     .replace(/(acions|acio|acion|icions|icio|icion|ments|ment|mente)$/i, '')
     .replace(/(ant|ent|int|ando|iendo|ador|adora)$/i, '')
     .replace(/(ar|er|ir)$/i, '')
-    .replace(/(es|os|as|is|s)$/i, '');
-  return tok.length >= 3 ? tok : stripAccents(raw).replace(/[^a-z0-9]/g, '');
+    .replace(/ons$/i, 'o')
+    .replace(/(ades|at|ada|ats|udes|uda|uts|it|ida|its)$/i, '')
+    .replace(/(es|os|as|is|s)$/i, '')
+    .replace(/[ea]$/i, '');
+  return tok.length >= 3 ? tok : clean;
 }
 
 export function tokenizeMeaningful(raw: string): string[] {
